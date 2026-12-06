@@ -1,4 +1,4 @@
-- Debts now show your net balance per currency when filtered by a single person or organization.
-- Added search to counterparty, category, and account pickers (and management lists) once you have more than 10 items.
-- Unused counterparties and categories can now be permanently deleted.
-- Editor forms stay scrollable when the keyboard is open, and debts, repayments, and counterparties now use "Description" consistently.
+- The hide button now hides only account and total balances by default, keeping transactions, budgets, charts, and debts visible.
+- Press and hold the hide button to switch to Discreet mode and hide all amounts across the app.
+- Choose whether tapping hides balances only or all amounts in Settings > Security > Hide button.
+- Added the hide button to Accounts (and to Activity and Debts when hiding all amounts) in the standard top-bar order.

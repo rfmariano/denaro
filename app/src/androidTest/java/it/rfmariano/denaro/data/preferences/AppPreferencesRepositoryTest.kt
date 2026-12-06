@@ -7,7 +7,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -33,22 +32,82 @@ class AppPreferencesRepositoryTest {
     }
 
     @Test
-    fun amountsAreVisibleByDefaultAndPersistWhenHidden() {
+    fun amountVisibilityDefaultsToVisibleAndPersistsAllModes() {
         val repository = AppPreferencesRepository(context)
-        assertTrue(repository.state.value.amountsVisible)
+        assertEquals(AmountVisibility.VISIBLE, repository.state.value.amountVisibility)
 
-        repository.setAmountsVisible(false)
+        repository.setAmountVisibility(AmountVisibility.HIDE_BALANCES)
+        assertEquals(
+            AmountVisibility.HIDE_BALANCES,
+            AppPreferencesRepository(context).state.value.amountVisibility,
+        )
 
-        assertFalse(AppPreferencesRepository(context).state.value.amountsVisible)
+        repository.setAmountVisibility(AmountVisibility.DISCREET)
+        assertEquals(
+            AmountVisibility.DISCREET,
+            AppPreferencesRepository(context).state.value.amountVisibility,
+        )
     }
 
     @Test
-    fun restoredShowAllCurrenciesPreferenceSurvivesRepositoryRecreation() {
+    fun legacyHiddenAmountsPreferenceMigratesToHideBalances() {
+        preferences().edit().putBoolean("amounts_visible", false).commit()
+
+        assertEquals(
+            AmountVisibility.HIDE_BALANCES,
+            AppPreferencesRepository(context).state.value.amountVisibility,
+        )
+    }
+
+    @Test
+    fun legacyVisibleAmountsPreferenceMigratesToVisible() {
+        preferences().edit().putBoolean("amounts_visible", true).commit()
+
+        assertEquals(
+            AmountVisibility.VISIBLE,
+            AppPreferencesRepository(context).state.value.amountVisibility,
+        )
+    }
+
+    @Test
+    fun defaultHideModePersistsAndUpdatesActiveHiddenStateWithoutHidingWhenVisible() {
+        val repository = AppPreferencesRepository(context)
+        assertEquals(DefaultHideMode.BALANCES_ONLY, repository.state.value.defaultHideMode)
+        assertEquals(AmountVisibility.VISIBLE, repository.state.value.amountVisibility)
+
+        repository.setDefaultHideMode(DefaultHideMode.ALL_AMOUNTS)
+        var reloaded = AppPreferencesRepository(context).state.value
+        assertEquals(DefaultHideMode.ALL_AMOUNTS, reloaded.defaultHideMode)
+        assertEquals(AmountVisibility.VISIBLE, reloaded.amountVisibility)
+
+        repository.setAmountVisibility(AmountVisibility.DISCREET)
+        repository.setDefaultHideMode(DefaultHideMode.BALANCES_ONLY)
+        reloaded = AppPreferencesRepository(context).state.value
+        assertEquals(DefaultHideMode.BALANCES_ONLY, reloaded.defaultHideMode)
+        assertEquals(AmountVisibility.HIDE_BALANCES, reloaded.amountVisibility)
+
+        repository.setDefaultHideMode(DefaultHideMode.ALL_AMOUNTS)
+        reloaded = AppPreferencesRepository(context).state.value
+        assertEquals(DefaultHideMode.ALL_AMOUNTS, reloaded.defaultHideMode)
+        assertEquals(AmountVisibility.DISCREET, reloaded.amountVisibility)
+    }
+
+    @Test
+    fun restoredPreferencesSurviveRepositoryRecreation() {
         val repository = AppPreferencesRepository(context)
 
-        repository.restoreGeneralPreferences(AppPreferences(showAllCurrencies = true))
+        repository.restoreGeneralPreferences(
+            AppPreferences(
+                showAllCurrencies = true,
+                amountVisibility = AmountVisibility.DISCREET,
+                defaultHideMode = DefaultHideMode.ALL_AMOUNTS,
+            ),
+        )
 
-        assertTrue(AppPreferencesRepository(context).state.value.showAllCurrencies)
+        val restored = AppPreferencesRepository(context).state.value
+        assertTrue(restored.showAllCurrencies)
+        assertEquals(AmountVisibility.DISCREET, restored.amountVisibility)
+        assertEquals(DefaultHideMode.ALL_AMOUNTS, restored.defaultHideMode)
     }
 
     @Test

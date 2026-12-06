@@ -102,8 +102,13 @@
     <string name="no_debts">No debts yet</string>
     <string name="no_debts_description">Record money borrowed or lent and track repayments here.</string>
     <string name="add_activity">Add activity</string>
-    <string name="hide_amounts">Hide amounts</string>
-    <string name="show_amounts">Show amounts</string>
+    <string name="hide_balances">Hide balances</string>
+    <string name="hide_balances_only">Hide balances only</string>
+    <string name="show_balances">Show balances</string>
+    <string name="hide_all_amounts">Hide all amounts</string>
+    <string name="exit_discreet_mode">Exit discreet mode and show all amounts</string>
+    <string name="discreet_mode_enabled_message">Discreet mode on. Tap the eye icon to show amounts.</string>
+    <string name="balances_hidden_message">Only balances hidden. Tap the eye icon to show balances.</string>
     <string name="amount_hidden">••••</string>
     <string name="recurs_every">Every %1$d %2$s</string>
     <string name="next_occurrence">Next: %1$s</string>
@@ -173,6 +178,11 @@
     <string name="app_lock_description">Require biometrics or your device lock when opening Denaro</string>
     <string name="screen_security">Screen security</string>
     <string name="screen_security_description">Block screenshots, screen recording, and previews in Recents</string>
+    <string name="hide_button">Hide button</string>
+    <string name="hide_mode_balances_only">Balances only</string>
+    <string name="hide_mode_all_amounts">All amounts (Discreet mode)</string>
+    <string name="hide_mode_balances_only_summary">Balances only · Hold to hide all amounts</string>
+    <string name="hide_mode_all_amounts_summary">All amounts · Hold to hide balances only</string>
     <string name="unlock_denaro">Unlock Denaro</string>
     <string name="unlock_prompt_description">Use biometrics or your device lock</string>
     <string name="denaro_locked">Denaro is locked</string>

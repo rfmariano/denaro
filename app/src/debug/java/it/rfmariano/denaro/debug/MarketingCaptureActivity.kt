@@ -26,6 +26,7 @@ import it.rfmariano.denaro.DenaroApplication
 import it.rfmariano.denaro.R
 import it.rfmariano.denaro.data.finance.DebugFinanceSessionProvider
 import it.rfmariano.denaro.data.finance.FinanceSession
+import it.rfmariano.denaro.data.preferences.AmountVisibility
 import it.rfmariano.denaro.ui.AccountDetailRouteContent
 import it.rfmariano.denaro.ui.AccountDetailViewModel
 import it.rfmariano.denaro.ui.AccountsRouteContent
@@ -135,8 +136,9 @@ private fun CaptureContent(session: FinanceSession, scenario: CaptureScenario) {
             )
             HomeRouteContent(
                 viewModel = home,
-                amountsVisible = true,
-                onToggleAmounts = {},
+                amountVisibility = AmountVisibility.VISIBLE,
+                onPrimaryToggle = {},
+                onSecondaryToggle = {},
                 onAddAccount = {},
                 onAddActivity = {},
                 onAddDebt = {},
@@ -152,7 +154,9 @@ private fun CaptureContent(session: FinanceSession, scenario: CaptureScenario) {
             )
             AccountsRouteContent(
                 viewModel = accounts,
-                amountsVisible = true,
+                amountVisibility = AmountVisibility.VISIBLE,
+                onPrimaryToggle = {},
+                onSecondaryToggle = {},
                 onAccountClick = {},
                 onAddAccount = {},
                 onArchivedAccounts = {},
@@ -168,7 +172,7 @@ private fun CaptureContent(session: FinanceSession, scenario: CaptureScenario) {
             )
             AccountDetailRouteContent(
                 viewModel = detail,
-                amountsVisible = true,
+                amountVisibility = AmountVisibility.VISIBLE,
                 onBack = {},
                 onEdit = {},
                 onEditSchedule = {},
@@ -183,7 +187,9 @@ private fun CaptureContent(session: FinanceSession, scenario: CaptureScenario) {
             )
             ActivityRouteContent(
                 viewModel = activity,
-                amountsVisible = true,
+                amountVisibility = AmountVisibility.VISIBLE,
+                onPrimaryToggle = {},
+                onSecondaryToggle = {},
                 onAddActivity = {},
                 onActivityClick = {},
             )
@@ -196,7 +202,9 @@ private fun CaptureContent(session: FinanceSession, scenario: CaptureScenario) {
             )
             DebtsRouteContent(
                 viewModel = debts,
-                amountsVisible = true,
+                amountVisibility = AmountVisibility.VISIBLE,
+                onPrimaryToggle = {},
+                onSecondaryToggle = {},
                 onAddDebt = {},
                 onDebtClick = {},
                 onCounterparties = {},

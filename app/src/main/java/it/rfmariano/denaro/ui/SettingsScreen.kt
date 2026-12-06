@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.rfmariano.denaro.R
 import it.rfmariano.denaro.data.finance.FinanceSessionProvider
 import it.rfmariano.denaro.data.preferences.AppPreferencesRepository
+import it.rfmariano.denaro.data.preferences.DefaultHideMode
 import it.rfmariano.denaro.data.preferences.DefaultScreen
 import it.rfmariano.denaro.data.preferences.LanguageOption
 import it.rfmariano.denaro.data.preferences.ThemeMode
@@ -59,6 +60,7 @@ private enum class SettingsDialog {
     THEME,
     LANGUAGE,
     DEFAULT_SCREEN,
+    HIDE_BUTTON,
 }
 
 @Composable
@@ -166,15 +168,21 @@ fun SettingsScreen(
                     value = stringResource(R.string.app_lock_description),
                     checked = securityPreferences.appLockEnabled,
                     enabled = !authenticationInProgress,
-                    shapes = ListItemDefaults.segmentedShapes(0, 2),
+                    shapes = ListItemDefaults.segmentedShapes(0, 3),
                     onCheckedChange = ::setAppLockEnabled,
                 )
                 SwitchSettingsItem(
                     title = stringResource(R.string.screen_security),
                     value = stringResource(R.string.screen_security_description),
                     checked = securityPreferences.screenSecurityEnabled,
-                    shapes = ListItemDefaults.segmentedShapes(1, 2),
+                    shapes = ListItemDefaults.segmentedShapes(1, 3),
                     onCheckedChange = securityPreferencesRepository::setScreenSecurityEnabled,
+                )
+                SettingsItem(
+                    title = stringResource(R.string.hide_button),
+                    value = hideModeSummary(preferences.defaultHideMode),
+                    shapes = ListItemDefaults.segmentedShapes(2, 3),
+                    onClick = { dialog = SettingsDialog.HIDE_BUTTON },
                 )
             }
 
@@ -258,6 +266,18 @@ fun SettingsScreen(
             label = { defaultScreenLabel(it) },
             onSelect = {
                 preferencesRepository.setDefaultScreen(it)
+                dialog = null
+            },
+            onDismiss = { dialog = null },
+        )
+
+        SettingsDialog.HIDE_BUTTON -> ChoiceDialog(
+            title = stringResource(R.string.hide_button),
+            choices = DefaultHideMode.entries,
+            selected = preferences.defaultHideMode,
+            label = { hideModeLabel(it) },
+            onSelect = {
+                preferencesRepository.setDefaultHideMode(it)
                 dialog = null
             },
             onDismiss = { dialog = null },
@@ -410,5 +430,21 @@ private fun defaultScreenLabel(value: DefaultScreen): String = stringResource(
         DefaultScreen.ACCOUNTS -> R.string.accounts
         DefaultScreen.ACTIVITY -> R.string.activity
         DefaultScreen.DEBTS -> R.string.debts
+    },
+)
+
+@Composable
+private fun hideModeLabel(value: DefaultHideMode): String = stringResource(
+    when (value) {
+        DefaultHideMode.BALANCES_ONLY -> R.string.hide_mode_balances_only
+        DefaultHideMode.ALL_AMOUNTS -> R.string.hide_mode_all_amounts
+    },
+)
+
+@Composable
+private fun hideModeSummary(value: DefaultHideMode): String = stringResource(
+    when (value) {
+        DefaultHideMode.BALANCES_ONLY -> R.string.hide_mode_balances_only_summary
+        DefaultHideMode.ALL_AMOUNTS -> R.string.hide_mode_all_amounts_summary
     },
 )

@@ -51,6 +51,7 @@ import it.rfmariano.denaro.data.finance.FinanceSession
 import it.rfmariano.denaro.data.finance.FinanceSessionProvider
 import it.rfmariano.denaro.data.local.DebtDirection
 import it.rfmariano.denaro.data.local.TransactionType
+import it.rfmariano.denaro.data.preferences.AmountVisibility
 import it.rfmariano.denaro.data.preferences.AppPreferencesRepository
 import it.rfmariano.denaro.data.preferences.DefaultScreen
 import it.rfmariano.denaro.data.security.DeviceAuthenticator
@@ -419,6 +420,22 @@ private fun SessionDenaroApp(
             backStack.removeLastOrNull()
         }
     }
+    val discreetModeEnabledMessage = stringResource(R.string.discreet_mode_enabled_message)
+    val balancesHiddenMessage = stringResource(R.string.balances_hidden_message)
+    val onPrimaryToggle: () -> Unit = {
+        preferencesRepository.setAmountVisibility(
+            preferences.amountVisibility.togglePrimary(preferences.defaultHideMode),
+        )
+    }
+    val onSecondaryToggle: () -> Unit = {
+        val next = preferences.amountVisibility.toggleSecondary(preferences.defaultHideMode)
+        preferencesRepository.setAmountVisibility(next)
+        when (next) {
+            AmountVisibility.DISCREET -> showMessage(discreetModeEnabledMessage)
+            AmountVisibility.HIDE_BALANCES -> showMessage(balancesHiddenMessage)
+            AmountVisibility.VISIBLE -> Unit
+        }
+    }
     val navEntryDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
     val decoratedEntries = rememberDecoratedNavEntries(
         backStack = backStack,
@@ -427,10 +444,10 @@ private fun SessionDenaroApp(
             entry<HomeRoute> {
                 HomeRouteContent(
                     viewModel = homeViewModel,
-                    amountsVisible = preferences.amountsVisible,
-                    onToggleAmounts = {
-                        preferencesRepository.setAmountsVisible(!preferences.amountsVisible)
-                    },
+                    amountVisibility = preferences.amountVisibility,
+                    defaultHideMode = preferences.defaultHideMode,
+                    onPrimaryToggle = onPrimaryToggle,
+                    onSecondaryToggle = onSecondaryToggle,
                     onAddAccount = { homeBackStack.add(AccountEditorRoute()) },
                     onAddActivity = { kind ->
                         homeBackStack.add(ActivityEditorRoute(kind = kind))
@@ -511,7 +528,10 @@ private fun SessionDenaroApp(
             entry<AccountsRoute> {
                 AccountsRouteContent(
                     viewModel = accountsViewModel,
-                    amountsVisible = preferences.amountsVisible,
+                    amountVisibility = preferences.amountVisibility,
+                    defaultHideMode = preferences.defaultHideMode,
+                    onPrimaryToggle = onPrimaryToggle,
+                    onSecondaryToggle = onSecondaryToggle,
                     onAccountClick = {
                         accountsBackStack.add(AccountDetailRoute(it))
                     },
@@ -526,7 +546,10 @@ private fun SessionDenaroApp(
             entry<ActivityRoute> {
                 ActivityRouteContent(
                     viewModel = activityViewModel,
-                    amountsVisible = preferences.amountsVisible,
+                    amountVisibility = preferences.amountVisibility,
+                    defaultHideMode = preferences.defaultHideMode,
+                    onPrimaryToggle = onPrimaryToggle,
+                    onSecondaryToggle = onSecondaryToggle,
                     onAddActivity = {
                         activityBackStack.add(ActivityEditorRoute())
                     },
@@ -544,7 +567,10 @@ private fun SessionDenaroApp(
             entry<DebtsRoute> {
                 DebtsRouteContent(
                     viewModel = debtsViewModel,
-                    amountsVisible = preferences.amountsVisible,
+                    amountVisibility = preferences.amountVisibility,
+                    defaultHideMode = preferences.defaultHideMode,
+                    onPrimaryToggle = onPrimaryToggle,
+                    onSecondaryToggle = onSecondaryToggle,
                     onAddDebt = { debtsBackStack.add(DebtEditorRoute()) },
                     onDebtClick = { debtsBackStack.add(DebtDetailRoute(it)) },
                     onCounterparties = { debtsBackStack.add(CounterpartiesRoute) },
@@ -566,7 +592,7 @@ private fun SessionDenaroApp(
                 DebtDetailScreen(
                     state = detailState,
                     accounts = accounts,
-                    amountsVisible = preferences.amountsVisible,
+                    amountsVisible = preferences.amountVisibility.allAmountsVisible,
                     onBack = onBackButton,
                     onEdit = { backStack.add(DebtEditorRoute(it)) },
                     onAddRepayment = { backStack.add(DebtRepaymentEditorRoute(it)) },
@@ -608,7 +634,7 @@ private fun SessionDenaroApp(
                 )
                 AccountDetailRouteContent(
                     viewModel = detailViewModel,
-                    amountsVisible = preferences.amountsVisible,
+                    amountVisibility = preferences.amountVisibility,
                     onBack = onBackButton,
                     onEdit = { backStack.add(AccountEditorRoute(it)) },
                     onEditSchedule = {
@@ -626,7 +652,7 @@ private fun SessionDenaroApp(
                 )
                 BalanceAdjustmentDetailRouteContent(
                     viewModel = detailViewModel,
-                    amountsVisible = preferences.amountsVisible,
+                    amountVisibility = preferences.amountVisibility,
                     onBack = onBackButton,
                     onDeleted = { backStack.removeLastOrNull() },
                     onMessage = ::showMessage,
@@ -637,7 +663,7 @@ private fun SessionDenaroApp(
                 ArchivedAccountsRouteContent(
                     accounts = accountsState.archived,
                     isLoading = accountsState.isLoading,
-                    amountsVisible = preferences.amountsVisible,
+                    amountsVisible = preferences.amountVisibility.balancesVisible,
                     onBack = onBackButton,
                     onRestore = { accountId ->
                         scope.launch {

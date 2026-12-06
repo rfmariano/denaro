@@ -102,8 +102,13 @@
     <string name="no_debts">Nessun debito</string>
     <string name="no_debts_description">Registra denaro preso o dato in prestito e monitora i rimborsi.</string>
     <string name="add_activity">Aggiungi movimento</string>
-    <string name="hide_amounts">Nascondi importi</string>
-    <string name="show_amounts">Mostra importi</string>
+    <string name="hide_balances">Nascondi saldi</string>
+    <string name="hide_balances_only">Nascondi solo i saldi</string>
+    <string name="show_balances">Mostra saldi</string>
+    <string name="hide_all_amounts">Nascondi tutti gli importi</string>
+    <string name="exit_discreet_mode">Esci dalla modalità discreta e mostra tutti gli importi</string>
+    <string name="discreet_mode_enabled_message">Modalità discreta attiva. Tocca l’icona dell’occhio per mostrare gli importi.</string>
+    <string name="balances_hidden_message">Solo i saldi sono nascosti. Tocca l’icona dell’occhio per mostrarli.</string>
     <string name="amount_hidden">••••</string>
     <string name="recurs_every">Ogni %1$d %2$s</string>
     <string name="next_occurrence">Prossimo: %1$s</string>
@@ -173,6 +178,11 @@
     <string name="app_lock_description">Richiedi i dati biometrici o il blocco del dispositivo all’apertura di Denaro</string>
     <string name="screen_security">Protezione dello schermo</string>
     <string name="screen_security_description">Blocca screenshot, registrazione dello schermo e anteprime nelle app recenti</string>
+    <string name="hide_button">Pulsante nascondi</string>
+    <string name="hide_mode_balances_only">Solo saldi</string>
+    <string name="hide_mode_all_amounts">Tutti gli importi (Modalità discreta)</string>
+    <string name="hide_mode_balances_only_summary">Solo saldi · Tieni premuto per nascondere tutti gli importi</string>
+    <string name="hide_mode_all_amounts_summary">Tutti gli importi · Tieni premuto per nascondere solo i saldi</string>
     <string name="unlock_denaro">Sblocca Denaro</string>
     <string name="unlock_prompt_description">Usa i dati biometrici o il blocco del dispositivo</string>
     <string name="denaro_locked">Denaro è bloccato</string>

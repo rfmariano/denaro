@@ -1,4 +1,4 @@
-- Nella sezione Debiti ora vedi il saldo netto per valuta quando filtri per una singola controparte.
-- Aggiunta la ricerca nei selettori e negli elenchi di controparti, categorie e conti quando superano i 10 elementi.
-- Ora puoi eliminare definitivamente controparti e categorie inutilizzate.
-- I moduli restano scorrevoli con la tastiera aperta e usano ovunque "Descrizione" in modo coerente.
+- Il pulsante nascondi ora oscura solo i saldi totali e dei conti per impostazione predefinita, lasciando visibili movimenti, budget, grafici e debiti.
+- Tieni premuto il pulsante nascondi per attivare la modalità discreta e nascondere tutti gli importi.
+- Scegli se il tocco nasconde solo i saldi o tutti gli importi in Impostazioni > Sicurezza > Pulsante nascondi.
+- Aggiunto il pulsante nascondi in Conti (e in Movimenti e Debiti quando nascondi tutti gli importi).

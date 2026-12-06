@@ -84,6 +84,8 @@ import it.rfmariano.denaro.data.finance.Money
 import it.rfmariano.denaro.data.finance.UNCATEGORIZED_CATEGORY_FILTER
 import it.rfmariano.denaro.data.local.RecurrenceFrequency
 import it.rfmariano.denaro.data.local.TransactionType
+import it.rfmariano.denaro.data.preferences.AmountVisibility
+import it.rfmariano.denaro.data.preferences.DefaultHideMode
 import it.rfmariano.denaro.ui.theme.denaroColors
 import it.rfmariano.denaro.ui.theme.tabularNumbers
 import kotlinx.coroutines.launch
@@ -91,8 +93,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun HomeRouteContent(
     viewModel: HomeViewModel,
-    amountsVisible: Boolean,
-    onToggleAmounts: () -> Unit,
+    amountVisibility: AmountVisibility,
+    onPrimaryToggle: () -> Unit,
+    onSecondaryToggle: () -> Unit,
     onAddAccount: () -> Unit,
     onSettings: () -> Unit,
     onCategoryClick: (
@@ -103,6 +106,7 @@ fun HomeRouteContent(
         String,
         String?,
     ) -> Unit,
+    defaultHideMode: DefaultHideMode = DefaultHideMode.BALANCES_ONLY,
     onAddActivity: (ActivityKind) -> Unit = {},
     onAddDebt: () -> Unit = {},
     onBudgetClick: (String) -> Unit = {},
@@ -129,28 +133,16 @@ fun HomeRouteContent(
                 colors = denaroTopAppBarColors(),
                 scrollBehavior = scrollBehavior,
                 actions = {
+                    AmountVisibilityAction(
+                        visibility = amountVisibility,
+                        defaultHideMode = defaultHideMode,
+                        onPrimaryToggle = onPrimaryToggle,
+                        onSecondaryToggle = onSecondaryToggle,
+                    )
                     IconButton(onClick = onSettings) {
                         Icon(
                             painter = painterResource(R.drawable.ms_settings),
                             contentDescription = stringResource(R.string.settings),
-                        )
-                    }
-                    IconButton(onClick = onToggleAmounts) {
-                        Icon(
-                            painter = painterResource(
-                                if (amountsVisible) {
-                                    R.drawable.ms_visibility
-                                } else {
-                                    R.drawable.ms_visibility_off
-                                },
-                            ),
-                            contentDescription = stringResource(
-                                if (amountsVisible) {
-                                    R.string.hide_amounts
-                                } else {
-                                    R.string.show_amounts
-                                },
-                            ),
                         )
                     }
                 },
@@ -193,7 +185,7 @@ fun HomeRouteContent(
                                     it == state.selectedCurrency
                                 },
                                 state.accounts,
-                                amountsVisible,
+                                amountVisibility.balancesVisible,
                             )
                         }
                         item {
@@ -212,7 +204,12 @@ fun HomeRouteContent(
                             item { DashboardLoadingSkeleton() }
                         } else {
                             state.dashboard?.let { dashboard ->
-                                item { DashboardSummary(dashboard, amountsVisible) }
+                                item {
+                                    DashboardSummary(
+                                        dashboard,
+                                        amountVisibility.allAmountsVisible,
+                                    )
+                                }
                                 if (state.budgets.any {
                                         it.budget.currency == dashboard.filter.currency
                                     }
@@ -221,7 +218,7 @@ fun HomeRouteContent(
                                         BudgetHomeSection(
                                             budgets = state.budgets,
                                             currency = dashboard.filter.currency,
-                                            amountsVisible = amountsVisible,
+                                            amountsVisible = amountVisibility.allAmountsVisible,
                                             onBudgetClick = onBudgetClick,
                                         )
                                     }
@@ -231,13 +228,13 @@ fun HomeRouteContent(
                                         dashboard.months,
                                         dashboard.filter.currency,
                                         dashboard.fractionDigits,
-                                        amountsVisible,
+                                        amountVisibility.allAmountsVisible,
                                     )
                                 }
                                 item {
                                     CategoryBreakdown(
                                         dashboard = dashboard,
-                                        amountsVisible = amountsVisible,
+                                        amountsVisible = amountVisibility.allAmountsVisible,
                                         onCategoryClick = { kind, categoryId ->
                                             val month =
                                                 java.time.YearMonth.parse(dashboard.filter.selectedMonth)
@@ -463,10 +460,13 @@ private fun BudgetHomeSection(
 @Composable
 fun AccountsRouteContent(
     viewModel: AccountsViewModel,
-    amountsVisible: Boolean,
+    amountVisibility: AmountVisibility,
+    onPrimaryToggle: () -> Unit,
+    onSecondaryToggle: () -> Unit,
     onAccountClick: (String) -> Unit,
     onAddAccount: () -> Unit,
     onArchivedAccounts: () -> Unit,
+    defaultHideMode: DefaultHideMode = DefaultHideMode.BALANCES_ONLY,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -483,6 +483,12 @@ fun AccountsRouteContent(
                 colors = denaroTopAppBarColors(),
                 scrollBehavior = scrollBehavior,
                 actions = {
+                    AmountVisibilityAction(
+                        visibility = amountVisibility,
+                        defaultHideMode = defaultHideMode,
+                        onPrimaryToggle = onPrimaryToggle,
+                        onSecondaryToggle = onSecondaryToggle,
+                    )
                     IconButton(onClick = onArchivedAccounts) {
                         Icon(
                             painterResource(R.drawable.ms_archive),
@@ -545,7 +551,7 @@ fun AccountsRouteContent(
                     itemsIndexed(accounts, key = { _, item -> item.id }) { index, account ->
                         AccountRow(
                             account = account,
-                            amountsVisible = amountsVisible,
+                            amountsVisible = amountVisibility.balancesVisible,
                             shapes = ListItemDefaults.segmentedShapes(index, accounts.size),
                             onClick = { onAccountClick(account.id) },
                         )
@@ -559,7 +565,7 @@ fun AccountsRouteContent(
 @Composable
 fun AccountDetailRouteContent(
     viewModel: AccountDetailViewModel,
-    amountsVisible: Boolean,
+    amountVisibility: AmountVisibility,
     onBack: () -> Unit,
     onEdit: (String) -> Unit,
     onEditSchedule: (String) -> Unit,
@@ -694,7 +700,7 @@ fun AccountDetailRouteContent(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = if (amountsVisible) {
+                            text = if (amountVisibility.balancesVisible) {
                                 Money.format(
                                     account.balanceMinor,
                                     account.currency,
@@ -716,7 +722,7 @@ fun AccountDetailRouteContent(
                         Spacer(Modifier.height(14.dp))
                         Text(
                             text = "${stringResource(R.string.opening_balance)}: " +
-                                    if (amountsVisible) {
+                                    if (amountVisibility.balancesVisible) {
                                         Money.format(
                                             account.openingBalanceMinor,
                                             account.currency,
@@ -823,7 +829,7 @@ fun AccountDetailRouteContent(
                                     amountMinor = rule.amountMinor,
                                     currency = account.currency,
                                     fractionDigits = account.fractionDigits,
-                                    amountsVisible = amountsVisible,
+                                    amountsVisible = amountVisibility.allAmountsVisible,
                                     color = if (rule.transactionType == TransactionType.INCOME) {
                                         MaterialTheme.denaroColors.positive
                                     } else {
@@ -852,7 +858,7 @@ fun AccountDetailRouteContent(
     if (showSetBalance && account != null) {
         SetBalanceDialog(
             account = account,
-            amountsVisible = amountsVisible,
+            amountsVisible = amountVisibility.allAmountsVisible,
             isSaving = isSavingBalance,
             submissionError = balanceError,
             onDismiss = {
@@ -1078,7 +1084,7 @@ private fun SetBalanceDialog(
 @Composable
 fun BalanceAdjustmentDetailRouteContent(
     viewModel: BalanceAdjustmentDetailViewModel,
-    amountsVisible: Boolean,
+    amountVisibility: AmountVisibility,
     onBack: () -> Unit,
     onDeleted: () -> Unit,
     onMessage: (String) -> Unit,
@@ -1090,7 +1096,7 @@ fun BalanceAdjustmentDetailRouteContent(
 
     BalanceAdjustmentDetailScreen(
         state = state,
-        amountsVisible = amountsVisible,
+        amountVisibility = amountVisibility,
         isDeleting = isDeleting,
         onBack = onBack,
         onDelete = { adjustmentId ->
@@ -1114,7 +1120,7 @@ fun BalanceAdjustmentDetailRouteContent(
 @Composable
 fun BalanceAdjustmentDetailScreen(
     state: BalanceAdjustmentDetailUiState,
-    amountsVisible: Boolean,
+    amountVisibility: AmountVisibility,
     isDeleting: Boolean,
     onBack: () -> Unit,
     onDelete: (String) -> Unit,
@@ -1135,7 +1141,7 @@ fun BalanceAdjustmentDetailScreen(
         } else if (adjustment != null) {
             BalanceAdjustmentDetails(
                 adjustment = adjustment,
-                amountsVisible = amountsVisible,
+                amountVisibility = amountVisibility,
                 onDelete = { confirmDelete = true },
                 modifier = Modifier.padding(padding),
             )
@@ -1175,12 +1181,12 @@ fun BalanceAdjustmentDetailScreen(
 @Composable
 private fun BalanceAdjustmentDetails(
     adjustment: BalanceAdjustmentSummary,
-    amountsVisible: Boolean,
+    amountVisibility: AmountVisibility,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val hidden = stringResource(R.string.amount_hidden)
-    fun amount(value: Long): String = if (amountsVisible) {
+    fun formatAmount(value: Long, visible: Boolean): String = if (visible) {
         Money.format(value, adjustment.currency, adjustment.fractionDigits)
     } else {
         hidden
@@ -1216,7 +1222,7 @@ private fun BalanceAdjustmentDetails(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = amount(adjustment.deltaMinor),
+                text = formatAmount(adjustment.deltaMinor, amountVisibility.allAmountsVisible),
                 style = MaterialTheme.typography.headlineLargeEmphasized.tabularNumbers(),
                 color = deltaColor,
             )
@@ -1224,12 +1230,16 @@ private fun BalanceAdjustmentDetails(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "${stringResource(R.string.previous_balance)}: ${amount(adjustment.balanceBeforeMinor)}",
+                text = "${stringResource(R.string.previous_balance)}: ${
+                    formatAmount(adjustment.balanceBeforeMinor, amountVisibility.balancesVisible)
+                }",
                 style = MaterialTheme.typography.bodyLarge.tabularNumbers(),
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "${stringResource(R.string.new_balance)}: ${amount(adjustment.balanceAfterMinor)}",
+                text = "${stringResource(R.string.new_balance)}: ${
+                    formatAmount(adjustment.balanceAfterMinor, amountVisibility.balancesVisible)
+                }",
                 style = MaterialTheme.typography.bodyLarge.tabularNumbers(),
             )
         }
@@ -1310,9 +1320,12 @@ fun ArchivedAccountsRouteContent(
 @Composable
 fun ActivityRouteContent(
     viewModel: ActivityViewModel,
-    amountsVisible: Boolean,
+    amountVisibility: AmountVisibility,
+    onPrimaryToggle: () -> Unit,
+    onSecondaryToggle: () -> Unit,
     onAddActivity: () -> Unit,
     onActivityClick: (ActivityItem) -> Unit,
+    defaultHideMode: DefaultHideMode = DefaultHideMode.BALANCES_ONLY,
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val selectedKind by viewModel.selectedKind.collectAsStateWithLifecycle()
@@ -1337,6 +1350,18 @@ fun ActivityRouteContent(
                 },
                 colors = denaroTopAppBarColors(),
                 scrollBehavior = scrollBehavior,
+                actions = {
+                    if (defaultHideMode == DefaultHideMode.ALL_AMOUNTS ||
+                        amountVisibility == AmountVisibility.DISCREET
+                    ) {
+                        AmountVisibilityAction(
+                            visibility = amountVisibility,
+                            defaultHideMode = defaultHideMode,
+                            onPrimaryToggle = onPrimaryToggle,
+                            onSecondaryToggle = onSecondaryToggle,
+                        )
+                    }
+                },
             )
         },
         floatingActionButton = {
@@ -1459,7 +1484,7 @@ fun ActivityRouteContent(
             }
             ActivityList(
                 activity = activity,
-                amountsVisible = amountsVisible,
+                amountsVisible = amountVisibility.allAmountsVisible,
                 perspectiveAccountId = selectedAccountId,
                 onActivityClick = onActivityClick,
             )

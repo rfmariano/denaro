@@ -1,4 +1,7 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(
+    androidx.compose.foundation.ExperimentalFoundationApi::class,
+    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
+)
 
 package it.rfmariano.denaro.ui
 
@@ -9,6 +12,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,18 +24,28 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -45,12 +59,93 @@ import it.rfmariano.denaro.data.finance.ActivityKind
 import it.rfmariano.denaro.data.finance.DebtMovementKind
 import it.rfmariano.denaro.data.finance.Money
 import it.rfmariano.denaro.data.local.DebtDirection
+import it.rfmariano.denaro.data.preferences.AmountVisibility
+import it.rfmariano.denaro.data.preferences.DefaultHideMode
 import it.rfmariano.denaro.ui.theme.denaroColors
 import it.rfmariano.denaro.ui.theme.tabularNumbers
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+
+@Composable
+fun AmountVisibilityAction(
+    visibility: AmountVisibility,
+    onPrimaryToggle: () -> Unit,
+    onSecondaryToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    defaultHideMode: DefaultHideMode = DefaultHideMode.BALANCES_ONLY,
+) {
+    val haptics = LocalHapticFeedback.current
+    val isDiscreet = visibility == AmountVisibility.DISCREET
+    val clickLabel = stringResource(
+        when (visibility) {
+            AmountVisibility.VISIBLE -> when (defaultHideMode) {
+                DefaultHideMode.BALANCES_ONLY -> R.string.hide_balances
+                DefaultHideMode.ALL_AMOUNTS -> R.string.hide_all_amounts
+            }
+
+            AmountVisibility.HIDE_BALANCES -> R.string.show_balances
+            AmountVisibility.DISCREET -> R.string.exit_discreet_mode
+        },
+    )
+    val longClickLabel = stringResource(
+        when (defaultHideMode) {
+            DefaultHideMode.BALANCES_ONLY -> if (isDiscreet) {
+                R.string.exit_discreet_mode
+            } else {
+                R.string.hide_all_amounts
+            }
+
+            DefaultHideMode.ALL_AMOUNTS -> if (visibility == AmountVisibility.HIDE_BALANCES) {
+                R.string.show_balances
+            } else {
+                R.string.hide_balances_only
+            }
+        },
+    )
+    val containerColor = if (isDiscreet) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        Color.Transparent
+    }
+    val iconTint = if (isDiscreet) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        LocalContentColor.current
+    }
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(containerColor)
+            .testTag("amount_visibility_toggle")
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = clickLabel,
+                onClick = onPrimaryToggle,
+                onLongClickLabel = longClickLabel,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onSecondaryToggle()
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(
+                if (visibility == AmountVisibility.VISIBLE) {
+                    R.drawable.ms_visibility
+                } else {
+                    R.drawable.ms_visibility_off
+                },
+            ),
+            contentDescription = clickLabel,
+            tint = iconTint,
+        )
+    }
+}
 
 @Composable
 fun AmountText(
