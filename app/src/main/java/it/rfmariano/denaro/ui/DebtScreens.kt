@@ -79,6 +79,8 @@ import it.rfmariano.denaro.data.finance.DebtSummary
 import it.rfmariano.denaro.data.finance.FinanceRepository
 import it.rfmariano.denaro.data.finance.Money
 import it.rfmariano.denaro.data.local.DebtDirection
+import it.rfmariano.denaro.data.preferences.AmountVisibility
+import it.rfmariano.denaro.data.preferences.DefaultHideMode
 import it.rfmariano.denaro.ui.theme.denaroColors
 import it.rfmariano.denaro.ui.theme.tabularNumbers
 import kotlinx.coroutines.flow.first
@@ -92,10 +94,13 @@ import kotlin.math.abs
 @Composable
 fun DebtsRouteContent(
     viewModel: DebtsViewModel,
-    amountsVisible: Boolean,
+    amountVisibility: AmountVisibility,
+    onPrimaryToggle: () -> Unit,
+    onSecondaryToggle: () -> Unit,
     onAddDebt: () -> Unit,
     onDebtClick: (String) -> Unit,
     onCounterparties: () -> Unit,
+    defaultHideMode: DefaultHideMode = DefaultHideMode.BALANCES_ONLY,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -112,6 +117,16 @@ fun DebtsRouteContent(
                 colors = denaroTopAppBarColors(),
                 scrollBehavior = scrollBehavior,
                 actions = {
+                    if (defaultHideMode == DefaultHideMode.ALL_AMOUNTS ||
+                        amountVisibility == AmountVisibility.DISCREET
+                    ) {
+                        AmountVisibilityAction(
+                            visibility = amountVisibility,
+                            defaultHideMode = defaultHideMode,
+                            onPrimaryToggle = onPrimaryToggle,
+                            onSecondaryToggle = onSecondaryToggle,
+                        )
+                    }
                     IconButton(onClick = onCounterparties) {
                         Icon(
                             painter = painterResource(R.drawable.ms_group),
@@ -136,7 +151,7 @@ fun DebtsRouteContent(
     ) { padding ->
         DebtsPanel(
             debts = state.debts,
-            amountsVisible = amountsVisible,
+            amountsVisible = amountVisibility.allAmountsVisible,
             onAddDebt = onAddDebt,
             onDebtClick = onDebtClick,
             modifier = Modifier

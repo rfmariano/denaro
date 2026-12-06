@@ -1,4 +1,4 @@
-- En Deudas ahora ves el saldo neto por moneda al filtrar por una sola persona u organización.
-- Se añadió búsqueda en los selectores y listas de personas y organizaciones, categorías y cuentas al superar los 10 elementos.
-- Ahora puedes eliminar permanentemente categorías y personas u organizaciones sin usar.
-- Los formularios siguen desplazándose con el teclado abierto y usan "Descripción" de forma coherente.
+- El botón de ocultar ahora oculta solo los saldos totales y de cuentas por defecto, manteniendo visibles movimientos, presupuestos, gráficos y deudas.
+- Mantén pulsado el botón de ocultar para activar el modo discreto y ocultar todos los importes.
+- Elige si tocar oculta solo los saldos o todos los importes en Configuración > Seguridad > Botón de ocultar.
+- Se añadió el botón de ocultar en Cuentas (y en Movimientos y Deudas al ocultar todos los importes).

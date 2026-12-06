@@ -31,12 +31,56 @@ enum class DefaultScreen {
     DEBTS,
 }
 
+enum class DefaultHideMode {
+    BALANCES_ONLY,
+    ALL_AMOUNTS;
+
+    val primaryHiddenVisibility: AmountVisibility
+        get() = when (this) {
+            BALANCES_ONLY -> AmountVisibility.HIDE_BALANCES
+            ALL_AMOUNTS -> AmountVisibility.DISCREET
+        }
+
+    val secondaryHiddenVisibility: AmountVisibility
+        get() = when (this) {
+            BALANCES_ONLY -> AmountVisibility.DISCREET
+            ALL_AMOUNTS -> AmountVisibility.HIDE_BALANCES
+        }
+}
+
+enum class AmountVisibility {
+    VISIBLE,
+    HIDE_BALANCES,
+    DISCREET;
+
+    val balancesVisible: Boolean
+        get() = this == VISIBLE
+
+    val allAmountsVisible: Boolean
+        get() = this != DISCREET
+
+    fun togglePrimary(
+        defaultHideMode: DefaultHideMode = DefaultHideMode.BALANCES_ONLY,
+    ): AmountVisibility = when (this) {
+        VISIBLE -> defaultHideMode.primaryHiddenVisibility
+        HIDE_BALANCES, DISCREET -> VISIBLE
+    }
+
+    fun toggleSecondary(
+        defaultHideMode: DefaultHideMode = DefaultHideMode.BALANCES_ONLY,
+    ): AmountVisibility {
+        val secondary = defaultHideMode.secondaryHiddenVisibility
+        return if (this == secondary) VISIBLE else secondary
+    }
+}
+
 data class AppPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
     val language: LanguageOption = LanguageOption.SYSTEM,
     val defaultScreen: DefaultScreen = DefaultScreen.HOME,
-    val amountsVisible: Boolean = true,
+    val amountVisibility: AmountVisibility = AmountVisibility.VISIBLE,
+    val defaultHideMode: DefaultHideMode = DefaultHideMode.BALANCES_ONLY,
     val showAllCurrencies: Boolean = false,
     val statementAccountIds: Set<String>? = null,
     val statementDateRange: StatementDateRange = StatementDateRange.THIS_YEAR,
@@ -80,10 +124,31 @@ class AppPreferencesRepository(context: Context) {
         }
     }
 
-    fun setAmountsVisible(value: Boolean) {
+    fun setAmountVisibility(value: AmountVisibility) {
         update {
-            preferences.edit().putBoolean(KEY_AMOUNTS_VISIBLE, value).apply()
-            copy(amountsVisible = value)
+            preferences.edit()
+                .putString(KEY_AMOUNT_VISIBILITY, value.name)
+                .remove(KEY_LEGACY_AMOUNTS_VISIBLE)
+                .apply()
+            copy(amountVisibility = value)
+        }
+    }
+
+    fun setDefaultHideMode(value: DefaultHideMode) {
+        update {
+            val nextVisibility = when {
+                amountVisibility == AmountVisibility.VISIBLE -> AmountVisibility.VISIBLE
+                else -> value.primaryHiddenVisibility
+            }
+            preferences.edit()
+                .putString(KEY_DEFAULT_HIDE_MODE, value.name)
+                .putString(KEY_AMOUNT_VISIBILITY, nextVisibility.name)
+                .remove(KEY_LEGACY_AMOUNTS_VISIBLE)
+                .apply()
+            copy(
+                defaultHideMode = value,
+                amountVisibility = nextVisibility,
+            )
         }
     }
 
@@ -156,7 +221,9 @@ class AppPreferencesRepository(context: Context) {
                 .putBoolean(KEY_DYNAMIC_COLOR, value.dynamicColor)
                 .putString(KEY_LANGUAGE, value.language.name)
                 .putString(KEY_DEFAULT_SCREEN, value.defaultScreen.name)
-                .putBoolean(KEY_AMOUNTS_VISIBLE, value.amountsVisible)
+                .putString(KEY_AMOUNT_VISIBILITY, value.amountVisibility.name)
+                .putString(KEY_DEFAULT_HIDE_MODE, value.defaultHideMode.name)
+                .remove(KEY_LEGACY_AMOUNTS_VISIBLE)
                 .putBoolean(KEY_SHOW_ALL_CURRENCIES, value.showAllCurrencies)
                 .putString(KEY_STATEMENT_ACCOUNT_IDS, value.statementAccountIds?.joinToString(","))
                 .putString(KEY_STATEMENT_DATE_RANGE, value.statementDateRange.name)
@@ -190,7 +257,16 @@ class AppPreferencesRepository(context: Context) {
         val defaultScreen = preferences.getString(KEY_DEFAULT_SCREEN, null)
             ?.let { runCatching { DefaultScreen.valueOf(it) }.getOrNull() }
             ?: DefaultScreen.HOME
-        val amountsVisible = preferences.getBoolean(KEY_AMOUNTS_VISIBLE, true)
+        val amountVisibility = preferences.getString(KEY_AMOUNT_VISIBILITY, null)
+            ?.let { runCatching { AmountVisibility.valueOf(it) }.getOrNull() }
+            ?: if (preferences.getBoolean(KEY_LEGACY_AMOUNTS_VISIBLE, true)) {
+                AmountVisibility.VISIBLE
+            } else {
+                AmountVisibility.HIDE_BALANCES
+            }
+        val defaultHideMode = preferences.getString(KEY_DEFAULT_HIDE_MODE, null)
+            ?.let { runCatching { DefaultHideMode.valueOf(it) }.getOrNull() }
+            ?: DefaultHideMode.BALANCES_ONLY
         val showAllCurrencies = preferences.getBoolean(KEY_SHOW_ALL_CURRENCIES, false)
         val statementAccountIds = preferences.getString(KEY_STATEMENT_ACCOUNT_IDS, null)
             ?.split(",")
@@ -216,7 +292,8 @@ class AppPreferencesRepository(context: Context) {
             dynamicColor = dynamicColor,
             language = language,
             defaultScreen = defaultScreen,
-            amountsVisible = amountsVisible,
+            amountVisibility = amountVisibility,
+            defaultHideMode = defaultHideMode,
             showAllCurrencies = showAllCurrencies,
             statementAccountIds = statementAccountIds,
             statementDateRange = statementDateRange,
@@ -254,7 +331,9 @@ class AppPreferencesRepository(context: Context) {
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
         const val KEY_LANGUAGE = "language"
         const val KEY_DEFAULT_SCREEN = "default_screen"
-        const val KEY_AMOUNTS_VISIBLE = "amounts_visible"
+        const val KEY_AMOUNT_VISIBILITY = "amount_visibility"
+        const val KEY_DEFAULT_HIDE_MODE = "default_hide_mode"
+        const val KEY_LEGACY_AMOUNTS_VISIBLE = "amounts_visible"
         const val KEY_SHOW_ALL_CURRENCIES = "show_all_currencies"
         const val KEY_LEGACY_CURRENCY = "default_currency"
         const val KEY_STATEMENT_ACCOUNT_IDS = "statement_account_ids"

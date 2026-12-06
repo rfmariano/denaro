@@ -33,6 +33,7 @@ import it.rfmariano.denaro.data.finance.TransactionInput
 import it.rfmariano.denaro.data.local.DebtDirection
 import it.rfmariano.denaro.data.local.DenaroDatabase
 import it.rfmariano.denaro.data.local.TransactionType
+import it.rfmariano.denaro.data.preferences.AmountVisibility
 import it.rfmariano.denaro.ui.theme.DenaroTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -144,7 +145,7 @@ class EditorSubmissionTest {
             DenaroTheme {
                 AccountDetailRouteContent(
                     viewModel = viewModel,
-                    amountsVisible = true,
+                    amountVisibility = AmountVisibility.VISIBLE,
                     onBack = {},
                     onEdit = {},
                     onEditSchedule = {},
@@ -188,7 +189,7 @@ class EditorSubmissionTest {
             DenaroTheme {
                 BalanceAdjustmentDetailRouteContent(
                     viewModel = viewModel,
-                    amountsVisible = true,
+                    amountVisibility = AmountVisibility.VISIBLE,
                     onBack = {},
                     onDeleted = { completions.incrementAndGet() },
                     onMessage = {},
