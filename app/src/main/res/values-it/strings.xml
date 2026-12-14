@@ -248,6 +248,13 @@
     <string name="search">Cerca</string>
     <string name="clear_search">Cancella ricerca</string>
     <string name="no_matching_results">Nessun risultato trovato</string>
+    <string name="search_transactions">Cerca transazioni</string>
+    <string name="search_transactions_placeholder">Cerca transazioni, categorie, importi…</string>
+    <string name="search_transactions_no_results_description">Prova con un’altra parola, categoria, conto, importo o data.</string>
+    <plurals name="search_results_count">
+        <item quantity="one">%1$d risultato</item>
+        <item quantity="other">%1$d risultati</item>
+    </plurals>
     <string name="parent_category">Categoria principale</string>
     <string name="none">Nessuna</string>
     <string name="previous_month">Mese precedente</string>

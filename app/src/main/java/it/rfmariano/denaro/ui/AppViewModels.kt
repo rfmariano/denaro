@@ -20,12 +20,17 @@ import it.rfmariano.denaro.data.finance.DebtRepaymentSummary
 import it.rfmariano.denaro.data.finance.DebtSummary
 import it.rfmariano.denaro.data.finance.FinanceRepository
 import it.rfmariano.denaro.data.finance.RecurringRuleSummary
+import it.rfmariano.denaro.data.finance.TransactionSearchIndex
+import it.rfmariano.denaro.data.finance.TransactionSearchMatch
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -287,6 +292,53 @@ class ActivityViewModel(private val repository: FinanceRepository) : ViewModel()
 
     fun refresh() {
         refreshRequests.update { it + 1 }
+    }
+}
+
+data class TransactionSearchUiState(
+    val isLoading: Boolean = true,
+    val totalActivityCount: Int = 0,
+    val results: List<TransactionSearchMatch> = emptyList(),
+)
+
+class TransactionSearchViewModel(
+    repository: FinanceRepository,
+    kindLabels: Map<ActivityKind, String>,
+    locale: Locale = Locale.getDefault(),
+) : ViewModel() {
+    val query = MutableStateFlow("")
+    val selectedKind = MutableStateFlow<ActivityKind?>(null)
+
+    private val searchIndex = repository.observeAllActivity()
+        .map { items -> TransactionSearchIndex.build(items, kindLabels, locale) }
+        .flowOn(Dispatchers.Default)
+
+    val uiState = combine(
+        searchIndex,
+        query,
+        selectedKind,
+    ) { index, rawQuery, kind ->
+        val limit = if (rawQuery.isBlank()) RECENT_LIMIT else Int.MAX_VALUE
+        TransactionSearchUiState(
+            isLoading = false,
+            totalActivityCount = index.totalCount,
+            results = index.search(
+                query = rawQuery,
+                kindFilter = kind,
+                limit = limit,
+            ),
+        )
+    }
+        .conflate()
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            TransactionSearchUiState(),
+        )
+
+    companion object {
+        private const val RECENT_LIMIT = 50
     }
 }
 

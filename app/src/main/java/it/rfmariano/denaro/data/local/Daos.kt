@@ -571,6 +571,7 @@ data class ActivityRecord(
     val recurringRuleId: String?,
     val categoryId: String?,
     val categoryParentId: String?,
+    val categoryParentName: String?,
     val categoryName: String?,
     val categoryIconName: String?,
     val categoryColorIndex: Int?,
@@ -581,6 +582,100 @@ data class ActivityRecord(
     val balanceBeforeMinor: Long?,
     val balanceAfterMinor: Long?,
 )
+
+private const val ACTIVITY_UNION_QUERY = """
+    SELECT * FROM (
+        SELECT transactions.id AS id,
+               transactions.type AS kind,
+               transactions.account_id AS accountId,
+               NULL AS counterpartyAccountId,
+               accounts.name AS accountName,
+               NULL AS counterpartyAccountName,
+               accounts.currency AS currency,
+               accounts.fraction_digits AS fractionDigits,
+               transactions.amount_minor AS amountMinor,
+               transactions.type AS transactionType,
+               transactions.occurred_at AS occurredAt,
+               transactions.local_date AS localDate,
+               transactions.description AS description,
+               transactions.recurring_rule_id AS recurringRuleId,
+               transactions.category_id AS categoryId,
+               categories.parent_id AS categoryParentId,
+               parent_categories.name AS categoryParentName,
+               categories.name AS categoryName,
+               categories.icon_name AS categoryIconName,
+               categories.color_index AS categoryColorIndex,
+               NULL AS debtId,
+               NULL AS debtDirection,
+               NULL AS debtMovement,
+               NULL AS externalCounterpartyName,
+               NULL AS balanceBeforeMinor,
+               NULL AS balanceAfterMinor
+        FROM transactions
+        JOIN accounts ON accounts.id = transactions.account_id
+        LEFT JOIN categories ON categories.id = transactions.category_id
+        LEFT JOIN categories AS parent_categories ON parent_categories.id = categories.parent_id
+        UNION ALL
+        SELECT transfers.id AS id,
+               'TRANSFER' AS kind,
+               transfers.from_account_id AS accountId,
+               transfers.to_account_id AS counterpartyAccountId,
+               source.name AS accountName,
+               target.name AS counterpartyAccountName,
+               source.currency AS currency,
+               source.fraction_digits AS fractionDigits,
+               transfers.amount_minor AS amountMinor,
+               NULL AS transactionType,
+               transfers.occurred_at AS occurredAt,
+               transfers.local_date AS localDate,
+               transfers.description AS description,
+               NULL AS recurringRuleId,
+               NULL AS categoryId,
+               NULL AS categoryParentId,
+               NULL AS categoryParentName,
+               NULL AS categoryName,
+               NULL AS categoryIconName,
+               NULL AS categoryColorIndex,
+               NULL AS debtId,
+               NULL AS debtDirection,
+               NULL AS debtMovement,
+               NULL AS externalCounterpartyName,
+               NULL AS balanceBeforeMinor,
+               NULL AS balanceAfterMinor
+        FROM transfers
+        JOIN accounts AS source ON source.id = transfers.from_account_id
+        JOIN accounts AS target ON target.id = transfers.to_account_id
+        UNION ALL
+        SELECT balance_adjustments.id AS id,
+               'ADJUSTMENT' AS kind,
+               balance_adjustments.account_id AS accountId,
+               NULL AS counterpartyAccountId,
+               accounts.name AS accountName,
+               NULL AS counterpartyAccountName,
+               accounts.currency AS currency,
+               accounts.fraction_digits AS fractionDigits,
+               balance_adjustments.delta_minor AS amountMinor,
+               NULL AS transactionType,
+               balance_adjustments.occurred_at AS occurredAt,
+               balance_adjustments.local_date AS localDate,
+               NULL AS description,
+               NULL AS recurringRuleId,
+               NULL AS categoryId,
+               NULL AS categoryParentId,
+               NULL AS categoryParentName,
+               NULL AS categoryName,
+               NULL AS categoryIconName,
+               NULL AS categoryColorIndex,
+               NULL AS debtId,
+               NULL AS debtDirection,
+               NULL AS debtMovement,
+               NULL AS externalCounterpartyName,
+               balance_adjustments.balance_before_minor AS balanceBeforeMinor,
+               balance_adjustments.balance_after_minor AS balanceAfterMinor
+        FROM balance_adjustments
+        JOIN accounts ON accounts.id = balance_adjustments.account_id
+    )
+"""
 
 data class DashboardAggregateRecord(
     val rowKind: String,
@@ -597,94 +692,8 @@ data class DashboardAggregateRecord(
 @Dao
 interface ActivityDao {
     @Query(
-        """
-        SELECT * FROM (
-            SELECT transactions.id AS id,
-                   transactions.type AS kind,
-                   transactions.account_id AS accountId,
-                   NULL AS counterpartyAccountId,
-                   accounts.name AS accountName,
-                   NULL AS counterpartyAccountName,
-                   accounts.currency AS currency,
-                   accounts.fraction_digits AS fractionDigits,
-                   transactions.amount_minor AS amountMinor,
-                   transactions.type AS transactionType,
-                   transactions.occurred_at AS occurredAt,
-                   transactions.local_date AS localDate,
-                   transactions.description AS description,
-                   transactions.recurring_rule_id AS recurringRuleId,
-                   transactions.category_id AS categoryId,
-                   categories.parent_id AS categoryParentId,
-                   categories.name AS categoryName,
-                   categories.icon_name AS categoryIconName,
-                   categories.color_index AS categoryColorIndex,
-                   NULL AS debtId,
-                   NULL AS debtDirection,
-                   NULL AS debtMovement,
-                   NULL AS externalCounterpartyName,
-                   NULL AS balanceBeforeMinor,
-                   NULL AS balanceAfterMinor
-            FROM transactions
-            JOIN accounts ON accounts.id = transactions.account_id
-            LEFT JOIN categories ON categories.id = transactions.category_id
-            UNION ALL
-            SELECT transfers.id AS id,
-                   'TRANSFER' AS kind,
-                   transfers.from_account_id AS accountId,
-                   transfers.to_account_id AS counterpartyAccountId,
-                   source.name AS accountName,
-                   target.name AS counterpartyAccountName,
-                   source.currency AS currency,
-                   source.fraction_digits AS fractionDigits,
-                   transfers.amount_minor AS amountMinor,
-                   NULL AS transactionType,
-                   transfers.occurred_at AS occurredAt,
-                   transfers.local_date AS localDate,
-                   transfers.description AS description,
-                   NULL AS recurringRuleId,
-                   NULL AS categoryId,
-                   NULL AS categoryParentId,
-                   NULL AS categoryName,
-                   NULL AS categoryIconName,
-                   NULL AS categoryColorIndex,
-                   NULL AS debtId,
-                   NULL AS debtDirection,
-                   NULL AS debtMovement,
-                   NULL AS externalCounterpartyName,
-                   NULL AS balanceBeforeMinor,
-                   NULL AS balanceAfterMinor
-            FROM transfers
-            JOIN accounts AS source ON source.id = transfers.from_account_id
-            JOIN accounts AS target ON target.id = transfers.to_account_id
-            UNION ALL
-            SELECT balance_adjustments.id AS id,
-                   'ADJUSTMENT' AS kind,
-                   balance_adjustments.account_id AS accountId,
-                   NULL AS counterpartyAccountId,
-                   accounts.name AS accountName,
-                   NULL AS counterpartyAccountName,
-                   accounts.currency AS currency,
-                   accounts.fraction_digits AS fractionDigits,
-                   balance_adjustments.delta_minor AS amountMinor,
-                   NULL AS transactionType,
-                   balance_adjustments.occurred_at AS occurredAt,
-                   balance_adjustments.local_date AS localDate,
-                   NULL AS description,
-                   NULL AS recurringRuleId,
-                   NULL AS categoryId,
-                   NULL AS categoryParentId,
-                   NULL AS categoryName,
-                   NULL AS categoryIconName,
-                   NULL AS categoryColorIndex,
-                   NULL AS debtId,
-                   NULL AS debtDirection,
-                   NULL AS debtMovement,
-                   NULL AS externalCounterpartyName,
-                   balance_adjustments.balance_before_minor AS balanceBeforeMinor,
-                   balance_adjustments.balance_after_minor AS balanceAfterMinor
-            FROM balance_adjustments
-            JOIN accounts ON accounts.id = balance_adjustments.account_id
-        )
+        ACTIVITY_UNION_QUERY +
+                """
         WHERE (:kind IS NULL OR kind = :kind)
           AND (
               :accountId IS NULL OR
@@ -711,6 +720,9 @@ interface ActivityDao {
         fromDate: String?,
         toDate: String?,
     ): PagingSource<Int, ActivityRecord>
+
+    @Query(ACTIVITY_UNION_QUERY + " ORDER BY occurredAt DESC, id DESC")
+    fun observeAll(): Flow<List<ActivityRecord>>
 
     @Query(
         """

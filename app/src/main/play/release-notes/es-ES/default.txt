@@ -1,4 +1,3 @@
-- El botón de ocultar ahora oculta solo los saldos totales y de cuentas por defecto, manteniendo visibles movimientos, presupuestos, gráficos y deudas.
-- Mantén pulsado el botón de ocultar para activar el modo discreto y ocultar todos los importes.
-- Elige si tocar oculta solo los saldos o todos los importes en Configuración > Seguridad > Botón de ocultar.
-- Se añadió el botón de ocultar en Cuentas (y en Movimientos y Deudas al ocultar todos los importes).
+- Se añadió un buscador difuso de transacciones accesible desde la barra superior en Inicio y Movimientos.
+- Busca por descripción, categoría (incluidas las categorías principales), cuenta, importe, divisa y fecha, con tolerancia a errores tipográficos y abreviaturas.
+- Los resultados se ordenan por relevancia con coincidencias resaltadas y filtros rápidos para ingresos, gastos, transferencias y ajustes.

@@ -48,7 +48,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -247,6 +251,9 @@ fun ActivityRow(
     perspectiveAccountId: String? = null,
     showTransferSign: Boolean = true,
     shapes: ListItemShapes = ListItemDefaults.segmentedShapes(0, 1),
+    headlineHighlights: Set<Int> = emptySet(),
+    supportingTextOverride: String? = null,
+    supportingHighlights: Set<Int> = emptySet(),
 ) {
     val positiveColor = MaterialTheme.denaroColors.positive
     val signedAmount = item.signedAmount(perspectiveAccountId, showTransferSign)
@@ -256,6 +263,45 @@ fun ActivityRow(
         ActivityKind.TRANSFER -> MaterialTheme.colorScheme.onSurface
         ActivityKind.ADJUSTMENT, ActivityKind.DEBT ->
             if (signedAmount >= 0) positiveColor else MaterialTheme.colorScheme.error
+    }
+    val supportingText = supportingTextOverride ?: when (item.kind) {
+        ActivityKind.TRANSFER ->
+            "${item.accountName} → ${item.counterpartyAccountName.orEmpty()}"
+
+        ActivityKind.DEBT -> listOfNotNull(
+            item.accountName,
+            item.externalCounterpartyName,
+        ).joinToString(" · ")
+
+        ActivityKind.ADJUSTMENT -> item.accountName
+        else -> listOfNotNull(item.accountName, item.categoryName).joinToString(" · ")
+    }
+    val headlineText = item.description ?: when (item.kind) {
+        ActivityKind.INCOME -> stringResource(R.string.income)
+        ActivityKind.EXPENSE -> stringResource(R.string.expense)
+        ActivityKind.TRANSFER -> stringResource(R.string.transfer)
+        ActivityKind.ADJUSTMENT -> stringResource(R.string.balance_adjustment)
+        ActivityKind.DEBT -> when (item.debtMovement) {
+            DebtMovementKind.OPENING -> stringResource(
+                if (item.debtDirection == DebtDirection.BORROWED) {
+                    R.string.borrowed_from
+                } else {
+                    R.string.lent_to
+                },
+                item.externalCounterpartyName.orEmpty(),
+            )
+
+            DebtMovementKind.REPAYMENT -> stringResource(
+                if (item.debtDirection == DebtDirection.BORROWED) {
+                    R.string.repaid_to
+                } else {
+                    R.string.repaid_by
+                },
+                item.externalCounterpartyName.orEmpty(),
+            )
+
+            null -> stringResource(R.string.debt)
+        }
     }
 
     SegmentedListItem(
@@ -271,18 +317,7 @@ fun ActivityRow(
         },
         supportingContent = {
             Text(
-                text = when (item.kind) {
-                    ActivityKind.TRANSFER ->
-                        "${item.accountName} → ${item.counterpartyAccountName.orEmpty()}"
-
-                    ActivityKind.DEBT -> listOfNotNull(
-                        item.accountName,
-                        item.externalCounterpartyName,
-                    ).joinToString(" · ")
-
-                    ActivityKind.ADJUSTMENT -> item.accountName
-                    else -> listOfNotNull(item.accountName, item.categoryName).joinToString(" · ")
-                },
+                text = highlightedSearchText(supportingText, supportingHighlights),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -305,37 +340,39 @@ fun ActivityRow(
         },
     ) {
         Text(
-            text = item.description ?: when (item.kind) {
-                ActivityKind.INCOME -> stringResource(R.string.income)
-                ActivityKind.EXPENSE -> stringResource(R.string.expense)
-                ActivityKind.TRANSFER -> stringResource(R.string.transfer)
-                ActivityKind.ADJUSTMENT -> stringResource(R.string.balance_adjustment)
-                ActivityKind.DEBT -> when (item.debtMovement) {
-                    DebtMovementKind.OPENING -> stringResource(
-                        if (item.debtDirection == DebtDirection.BORROWED) {
-                            R.string.borrowed_from
-                        } else {
-                            R.string.lent_to
-                        },
-                        item.externalCounterpartyName.orEmpty(),
-                    )
-
-                    DebtMovementKind.REPAYMENT -> stringResource(
-                        if (item.debtDirection == DebtDirection.BORROWED) {
-                            R.string.repaid_to
-                        } else {
-                            R.string.repaid_by
-                        },
-                        item.externalCounterpartyName.orEmpty(),
-                    )
-
-                    null -> stringResource(R.string.debt)
-                }
-            },
+            text = highlightedSearchText(headlineText, headlineHighlights),
             style = MaterialTheme.typography.titleMediumEmphasized,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+internal fun highlightedSearchText(
+    text: String,
+    highlightIndices: Set<Int>,
+): AnnotatedString {
+    if (highlightIndices.isEmpty()) return AnnotatedString(text)
+    val highlightStyle = SpanStyle(
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        background = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+    )
+    return buildAnnotatedString {
+        append(text)
+        var runStart = -1
+        for (i in text.indices) {
+            if (i in highlightIndices) {
+                if (runStart < 0) runStart = i
+            } else if (runStart >= 0) {
+                addStyle(highlightStyle, runStart, i)
+                runStart = -1
+            }
+        }
+        if (runStart >= 0) {
+            addStyle(highlightStyle, runStart, text.length)
+        }
     }
 }
 

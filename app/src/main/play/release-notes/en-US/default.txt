@@ -1,4 +1,3 @@
-- The hide button now hides only account and total balances by default, keeping transactions, budgets, charts, and debts visible.
-- Press and hold the hide button to switch to Discreet mode and hide all amounts across the app.
-- Choose whether tapping hides balances only or all amounts in Settings > Security > Hide button.
-- Added the hide button to Accounts (and to Activity and Debts when hiding all amounts) in the standard top-bar order.
+- Added a fuzzy transaction finder accessible from the top bar in Home and Activity.
+- Search across descriptions, categories (including parent categories), accounts, amounts, currencies, and dates, with typo and shorthand tolerance.
+- Results are ranked by relevance with highlighted matches and quick filters for income, expenses, transfers, and adjustments.
