@@ -507,6 +507,11 @@ class FinanceRepository(
         },
     ).flow.map { data -> data.map { it.toItem() } }
 
+    fun observeAllActivity(): Flow<List<ActivityItem>> =
+        database.activityDao().observeAll().map { records ->
+            records.map { it.toItem() }
+        }
+
     fun observeDashboard(filter: DashboardFilter): Flow<DashboardSnapshot> {
         val selectedMonth = YearMonth.parse(filter.selectedMonth)
         val fromMonth = selectedMonth.minusMonths(6)
@@ -1228,6 +1233,7 @@ class FinanceRepository(
             recurringRuleId = recurringRuleId,
             categoryId = categoryId,
             categoryParentId = categoryParentId,
+            categoryParentName = categoryParentName,
             categoryName = categoryName,
             categoryIconName = categoryIconName,
             categoryColorIndex = categoryColorIndex,

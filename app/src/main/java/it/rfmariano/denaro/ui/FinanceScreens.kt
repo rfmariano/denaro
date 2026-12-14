@@ -107,6 +107,7 @@ fun HomeRouteContent(
         String?,
     ) -> Unit,
     defaultHideMode: DefaultHideMode = DefaultHideMode.BALANCES_ONLY,
+    onSearch: () -> Unit = {},
     onAddActivity: (ActivityKind) -> Unit = {},
     onAddDebt: () -> Unit = {},
     onBudgetClick: (String) -> Unit = {},
@@ -133,6 +134,15 @@ fun HomeRouteContent(
                 colors = denaroTopAppBarColors(),
                 scrollBehavior = scrollBehavior,
                 actions = {
+                    IconButton(
+                        onClick = onSearch,
+                        modifier = Modifier.testTag("home_search_action"),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ms_search),
+                            contentDescription = stringResource(R.string.search_transactions),
+                        )
+                    }
                     AmountVisibilityAction(
                         visibility = amountVisibility,
                         defaultHideMode = defaultHideMode,
@@ -1326,6 +1336,7 @@ fun ActivityRouteContent(
     onAddActivity: () -> Unit,
     onActivityClick: (ActivityItem) -> Unit,
     defaultHideMode: DefaultHideMode = DefaultHideMode.BALANCES_ONLY,
+    onSearch: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val selectedKind by viewModel.selectedKind.collectAsStateWithLifecycle()
@@ -1351,6 +1362,15 @@ fun ActivityRouteContent(
                 colors = denaroTopAppBarColors(),
                 scrollBehavior = scrollBehavior,
                 actions = {
+                    IconButton(
+                        onClick = onSearch,
+                        modifier = Modifier.testTag("activity_search_action"),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ms_search),
+                            contentDescription = stringResource(R.string.search_transactions),
+                        )
+                    }
                     if (defaultHideMode == DefaultHideMode.ALL_AMOUNTS ||
                         amountVisibility == AmountVisibility.DISCREET
                     ) {

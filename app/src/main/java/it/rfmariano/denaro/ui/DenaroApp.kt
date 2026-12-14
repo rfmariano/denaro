@@ -87,6 +87,9 @@ private data object CounterpartiesRoute : NavKey
 private data object ExportStatementRoute : NavKey
 
 @Serializable
+private data object TransactionSearchRoute : NavKey
+
+@Serializable
 private data class CategoryEditorRoute(
     val categoryId: String? = null,
     val type: String,
@@ -448,6 +451,7 @@ private fun SessionDenaroApp(
                     defaultHideMode = preferences.defaultHideMode,
                     onPrimaryToggle = onPrimaryToggle,
                     onSecondaryToggle = onSecondaryToggle,
+                    onSearch = { homeBackStack.add(TransactionSearchRoute) },
                     onAddAccount = { homeBackStack.add(AccountEditorRoute()) },
                     onAddActivity = { kind ->
                         homeBackStack.add(ActivityEditorRoute(kind = kind))
@@ -550,6 +554,7 @@ private fun SessionDenaroApp(
                     defaultHideMode = preferences.defaultHideMode,
                     onPrimaryToggle = onPrimaryToggle,
                     onSecondaryToggle = onSecondaryToggle,
+                    onSearch = { activityBackStack.add(TransactionSearchRoute) },
                     onAddActivity = {
                         activityBackStack.add(ActivityEditorRoute())
                     },
@@ -560,6 +565,40 @@ private fun SessionDenaroApp(
                             activityBackStack.add(BalanceAdjustmentDetailRoute(item.id))
                         } else {
                             activityBackStack.add(item.editorRoute())
+                        }
+                    },
+                )
+            }
+            entry<TransactionSearchRoute> {
+                val appLocale = LocalConfiguration.current.locales[0]
+                val kindLabels = mapOf(
+                    ActivityKind.INCOME to stringResource(R.string.income),
+                    ActivityKind.EXPENSE to stringResource(R.string.expense),
+                    ActivityKind.TRANSFER to stringResource(R.string.transfer),
+                    ActivityKind.ADJUSTMENT to stringResource(R.string.balance_adjustment),
+                    ActivityKind.DEBT to stringResource(R.string.debt),
+                )
+                val searchViewModel: TransactionSearchViewModel = viewModel(
+                    key = "transaction-search-${session.id}-${appLocale.toLanguageTag()}",
+                    factory = viewModelFactory {
+                        TransactionSearchViewModel(
+                            repository = repository,
+                            kindLabels = kindLabels,
+                            locale = appLocale,
+                        )
+                    },
+                )
+                TransactionSearchRouteContent(
+                    viewModel = searchViewModel,
+                    amountVisibility = preferences.amountVisibility,
+                    onBack = onBackButton,
+                    onActivityClick = { item ->
+                        if (item.kind == ActivityKind.DEBT && item.debtId != null) {
+                            backStack.add(DebtDetailRoute(item.debtId))
+                        } else if (item.kind == ActivityKind.ADJUSTMENT) {
+                            backStack.add(BalanceAdjustmentDetailRoute(item.id))
+                        } else {
+                            backStack.add(item.editorRoute())
                         }
                     },
                 )

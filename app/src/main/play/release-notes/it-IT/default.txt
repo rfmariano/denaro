@@ -1,4 +1,3 @@
-- Il pulsante nascondi ora oscura solo i saldi totali e dei conti per impostazione predefinita, lasciando visibili movimenti, budget, grafici e debiti.
-- Tieni premuto il pulsante nascondi per attivare la modalità discreta e nascondere tutti gli importi.
-- Scegli se il tocco nasconde solo i saldi o tutti gli importi in Impostazioni > Sicurezza > Pulsante nascondi.
-- Aggiunto il pulsante nascondi in Conti (e in Movimenti e Debiti quando nascondi tutti gli importi).
+- Aggiunta una ricerca fuzzy dei movimenti accessibile dalla barra in alto in Home e Movimenti.
+- Cerca per descrizione, categoria (incluse le categorie principali), conto, importo, valuta e data, con tolleranza a refusi e abbreviazioni.
+- I risultati sono ordinati per rilevanza con corrispondenze evidenziate e filtri rapidi per entrate, uscite, trasferimenti e rettifiche.

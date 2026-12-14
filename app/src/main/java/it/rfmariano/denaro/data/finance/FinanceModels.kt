@@ -44,6 +44,7 @@ data class ActivityItem(
     val recurringRuleId: String?,
     val categoryId: String? = null,
     val categoryParentId: String? = null,
+    val categoryParentName: String? = null,
     val categoryName: String? = null,
     val categoryIconName: String? = null,
     val categoryColorIndex: Int? = null,
