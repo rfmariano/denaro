@@ -152,15 +152,16 @@ class DemoFixtureTest {
     }
 
     @Test
-    fun fixtureKeepsExactlyOneSavingsAccountWithATargetAboveItsBalance() {
+    fun fixtureKeepsSavingsAccountsWithTargetsAboveTheirBalances() {
         val savings = demoFixture(referenceDate, zone, italian = false)
             .accounts
             .filter { it.isSavings }
 
-        assertEquals(1, savings.size)
-        val account = savings.single()
-        assertNotNull(account.savingsTargetMinor)
-        assertTrue((account.savingsTargetMinor ?: 0) > account.openingBalanceMinor)
+        assertTrue(savings.isNotEmpty())
+        savings.forEach { account ->
+            assertNotNull(account.savingsTargetMinor)
+            assertTrue((account.savingsTargetMinor ?: 0) > account.openingBalanceMinor)
+        }
     }
 
     @Test

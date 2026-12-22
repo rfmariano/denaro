@@ -5,6 +5,7 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEVICE="${ANDROID_SERIAL:-}"
 REFERENCE_DATE="$(date +%F)"
 COMPOSE_ONLY=false
+LOCALES="en it es"
 
 while (($#)); do
     case "$1" in
@@ -14,6 +15,10 @@ while (($#)); do
             ;;
         --date)
             REFERENCE_DATE="${2:?Missing YYYY-MM-DD after --date}"
+            shift 2
+            ;;
+        --locales)
+            LOCALES="${2:?Missing space-separated locales after --locales}"
             shift 2
             ;;
         --compose-only)
@@ -27,7 +32,7 @@ while (($#)); do
     esac
 done
 
-for command in magick fc-match; do
+for command in python3 rsvg-convert magick; do
     command -v "$command" >/dev/null || {
         echo "Missing required command: $command" >&2
         exit 1
@@ -85,6 +90,9 @@ expected_text() {
         en:home) echo "Balances" ;;
         it:home) echo "Saldi" ;;
         es:home) echo "Saldos" ;;
+        en:insights) echo "By category" ;;
+        it:insights) echo "Per categoria" ;;
+        es:insights) echo "Por categoría" ;;
         en:accounts) echo "Everyday" ;;
         it:accounts) echo "Conto quotidiano" ;;
         es:accounts) echo "Cuenta diaria" ;;
@@ -97,6 +105,9 @@ expected_text() {
         en:activity) echo "Everyday" ;;
         it:activity) echo "Conto quotidiano" ;;
         es:activity) echo "Cuenta diaria" ;;
+        en:search) echo "Dinner with friends" ;;
+        it:search) echo "Cena con amici" ;;
+        es:search) echo "Cena con amigos" ;;
         en:debts|it:debts|es:debts) echo "Alex" ;;
         en:categories) echo "Home" ;;
         it:categories) echo "Casa" ;;
@@ -131,130 +142,23 @@ capture() {
         echo "Timed out waiting for $locale/$theme/$scenario ($expected)." >&2
         exit 1
     fi
+    # Allow brief layout/scroll settling after target text enters the hierarchy.
+    sleep 0.3
     android screen capture --device="$DEVICE" -o "$output"
 }
 
 if [[ "$COMPOSE_ONLY" != true ]]; then
-    for locale in en it es; do
-        for theme in light dark; do
-            for scenario in home accounts account_detail activity debts categories; do
-                capture "$locale" "$theme" "$scenario"
-            done
-        done
+    mapfile -t CAPTURES < <(python3 "$PROJECT_DIR/tools/render-marketing-assets.py" --list-captures $LOCALES)
+    for entry in "${CAPTURES[@]}"; do
+        read -r locale theme scenario <<< "$entry"
+        capture "$locale" "$theme" "$scenario"
     done
 fi
 
-split_diagonal() {
-    local light="$1"
-    local dark="$2"
-    local output="$3"
-    local width height scale_width scale_height mask
-    width="$(magick identify -format '%w' "$light")"
-    height="$(magick identify -format '%h' "$light")"
-    scale_width=$((width * 4))
-    scale_height=$((height * 4))
-    mask="$RAW_DIR/diagonal-mask-${width}x${height}.png"
-    magick -size "${scale_width}x${scale_height}" xc:black \
-        -fill white -draw "polygon 0,0 ${scale_width},0 0,${scale_height}" \
-        -resize "${width}x${height}" "$mask"
-    magick "$dark" "$light" "$mask" -compose over -composite "PNG24:$output"
-}
-
-split_diagonal "$RAW_DIR/en-home-light.png" "$RAW_DIR/en-home-dark.png" "$README_DIR/home.png"
-split_diagonal "$RAW_DIR/en-accounts-light.png" "$RAW_DIR/en-accounts-dark.png" "$README_DIR/accounts.png"
-split_diagonal "$RAW_DIR/en-activity-light.png" "$RAW_DIR/en-activity-dark.png" "$README_DIR/activity.png"
-split_diagonal "$RAW_DIR/en-debts-light.png" "$RAW_DIR/en-debts-dark.png" "$README_DIR/debts.png"
-
-TITLE_FONT_SIZE=64
-# Headlines wider than this get wrapped. The canvas is 1080px, so this keeps a 40px margin
-# instead of letting the text run into (and past) the edge.
-TITLE_MAX_WIDTH=1000
-
-text_width() {
-    local text="$1"
-    local font="$2"
-    magick -font "$font" -pointsize "$TITLE_FONT_SIZE" label:"$text" -format '%w' info:
-}
-
-# Splits a headline into two balanced lines. caption: wraps greedily, which strands words like
-# "view" or "d'occhio" on a line of their own, so pick the most even break instead. Breaking right
-# after a one- or two-letter word ("a", "in") is penalised because it reads badly.
-wrap_title() {
-    local text="$1"
-    local font="$2"
-    local width
-    width="$(text_width "$text" "$font")"
-    if ((width <= TITLE_MAX_WIDTH)); then
-        printf '%s\n' "$text"
-        return
-    fi
-
-    local -a words
-    read -r -a words <<< "$text"
-    local best=""
-    local best_score=0
-    local i left right left_width right_width score
-    for ((i = 1; i < ${#words[@]}; i++)); do
-        left="${words[*]:0:i}"
-        right="${words[*]:i}"
-        left_width="$(text_width "$left" "$font")"
-        right_width="$(text_width "$right" "$font")"
-        score=$((left_width > right_width ? left_width : right_width))
-        if ((${#words[i - 1]} <= 2)); then
-            score=$((score + 150))
-        fi
-        if [[ -z "$best" ]] || ((score < best_score)); then
-            best="$left"$'\n'"$right"
-            best_score=$score
-        fi
-    done
-    printf '%s\n' "$best"
-}
-
-make_store_card() {
-    local locale="$1"
-    local listing_locale="$2"
-    local order="$3"
-    local key="$4"
-    local light_scenario="$5"
-    local dark_scenario="$6"
-    local title="$7"
-    local split="$RAW_DIR/${locale}-${key}-split.png"
-    local output="$PLAY_DIR/$listing_locale/graphics/phone-screenshots/${order}-${key}.png"
-    local font
-    local wrapped
-    font="$(fc-match -f '%{file}' 'DejaVu Sans:style=Bold' | head -n 1)"
-    wrapped="$(wrap_title "$title" "$font")"
-    split_diagonal \
-        "$RAW_DIR/${locale}-${light_scenario}-light.png" \
-        "$RAW_DIR/${locale}-${dark_scenario}-dark.png" \
-        "$split"
-    # Caption wraps the headline inside a fixed-width box instead of drawing one long line:
-    # -annotate can only clip, and fixed 64pt titles overflow the 1080px canvas in en/it/es.
-    magick -size 1080x1920 xc:'#EDF7F1' \
-        -fill '#D9EDE3' -draw 'polygon 0,1920 1080,1180 1080,1920' \
-        \( -background none -fill '#006C4C' -font "$font" -pointsize "$TITLE_FONT_SIZE" \
-            -size "${TITLE_MAX_WIDTH}x" -gravity north caption:"$wrapped" \) \
-        -gravity north -geometry +0+92 -composite \
-        \( "$split" -resize '760x1480>' -bordercolor '#FFFFFF' -border 4 \) \
-        -gravity south -geometry +0+62 -composite -alpha off "PNG24:$output"
-}
-
-make_store_card en en-US 1 dashboard home home "Your month at a glance"
-make_store_card en en-US 2 accounts account_detail account_detail "Every account, one clear view"
-make_store_card en en-US 3 activity activity activity "Find every movement fast"
-make_store_card en en-US 4 debts debts debts "Keep debts and repayments clear"
-make_store_card en en-US 5 categories categories categories "Organize money your way"
-make_store_card it it-IT 1 dashboard home home "Il tuo mese a colpo d'occhio"
-make_store_card it it-IT 2 accounts account_detail account_detail "Tutti i conti, in una vista chiara"
-make_store_card it it-IT 3 activity activity activity "Trova subito ogni movimento"
-make_store_card it it-IT 4 debts debts debts "Debiti e rimborsi sempre chiari"
-make_store_card it it-IT 5 categories categories categories "Organizza il denaro a modo tuo"
-make_store_card es es-ES 1 dashboard home home "Tu mes de un vistazo"
-make_store_card es es-ES 2 accounts account_detail account_detail "Todas las cuentas, una vista clara"
-make_store_card es es-ES 3 activity activity activity "Encuentra rápido cada movimiento"
-make_store_card es es-ES 4 debts debts debts "Deudas y pagos siempre claros"
-make_store_card es es-ES 5 categories categories categories "Organiza tu dinero a tu manera"
+python3 "$PROJECT_DIR/tools/render-marketing-assets.py" \
+    --raw-dir "$RAW_DIR" \
+    --readme-dir "$README_DIR" \
+    --play-dir "$PLAY_DIR"
 
 for locale in en-US it-IT es-ES; do
     cp "$PROJECT_DIR/app/src/main/ic_launcher-playstore.png" \
