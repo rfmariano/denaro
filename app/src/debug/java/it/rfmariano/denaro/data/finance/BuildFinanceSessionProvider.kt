@@ -299,6 +299,9 @@ internal fun demoFixture(
 
     val checkingId = id("account", "checking")
     val savingsId = id("account", "savings")
+    val emergencyId = id("account", "emergency")
+    val jointId = id("account", "joint")
+    val travelId = id("account", "travel")
     val cashId = id("account", "cash")
     val accounts = listOf(
         AccountEntity(
@@ -332,14 +335,62 @@ internal fun demoFixture(
             savingsTargetMinor = 1_500_000,
         ),
         AccountEntity(
+            id = emergencyId,
+            name = text("Emergency fund", "Fondo emergenze", "Fondo de emergencia"),
+            description = text(
+                "Six months of essentials",
+                "Sei mesi di spese essenziali",
+                "Seis meses de gastos esenciales"
+            ),
+            openingBalanceMinor = 420_000,
+            currency = "EUR",
+            archivedAt = null,
+            createdAt = timestamp + 2,
+            updatedAt = timestamp + 2,
+            isSavings = true,
+            savingsTargetMinor = 600_000,
+        ),
+        AccountEntity(
+            id = jointId,
+            name = text("Joint account", "Conto cointestato", "Cuenta compartida"),
+            description = text(
+                "Shared household bills",
+                "Spese di casa condivise",
+                "Gastos compartidos del hogar"
+            ),
+            openingBalanceMinor = 142_000,
+            currency = "EUR",
+            archivedAt = null,
+            createdAt = timestamp + 3,
+            updatedAt = timestamp + 3,
+        ),
+        AccountEntity(
+            id = travelId,
+            name = text("Travel card", "Carta viaggi", "Tarjeta de viajes"),
+            description = text(
+                "Trips and foreign spending",
+                "Viaggi e spese in valuta",
+                "Viajes y gastos en divisas"
+            ),
+            openingBalanceMinor = 84_000,
+            currency = "USD",
+            archivedAt = null,
+            createdAt = timestamp + 4,
+            updatedAt = timestamp + 4,
+        ),
+        AccountEntity(
             cashId,
             text("Cash", "Contanti", "Efectivo"),
-            null,
+            text(
+                "Wallet and small purchases",
+                "Portafoglio e piccole spese",
+                "Cartera y pequeños gastos"
+            ),
             9_000,
             "EUR",
             null,
-            timestamp + 2,
-            timestamp + 2
+            timestamp + 5,
+            timestamp + 5
         ),
     )
 
@@ -626,16 +677,23 @@ internal fun demoFixture(
             "Affitto",
             "Alquiler"
         )
+        val groceryStops = listOf(
+            Triple("Weekly groceries", "Spesa settimanale", "Compra semanal"),
+            Triple("Farmers market", "Mercato rionale", "Mercado local"),
+            Triple("Organic market", "Bottega bio", "Mercado ecológico"),
+            Triple("Supermarket", "Supermercato", "Supermercado"),
+        )
         listOf(4, 11, 18, 25).forEachIndexed { index, day ->
+            val (descEn, descIt, descEs) = groceryStops[index]
             transaction(
                 month,
                 day,
                 7_200L + index * 450L,
                 TransactionType.EXPENSE,
                 "groceries",
-                "Groceries",
-                "Spesa",
-                "Supermercado"
+                descEn,
+                descIt,
+                descEs
             )
         }
         transaction(
@@ -746,9 +804,9 @@ internal fun demoFixture(
             4_850,
             TransactionType.EXPENSE,
             "groceries",
-            "Groceries",
-            "Spesa",
-            "Supermercado"
+            "Weekly groceries",
+            "Spesa settimanale",
+            "Compra semanal"
         )
     }
     if (referenceDate.dayOfMonth >= 2) {
@@ -791,12 +849,32 @@ internal fun demoFixture(
         transaction(
             currentMonth,
             15,
-            6_800,
+            2_450,
             TransactionType.EXPENSE,
             "dining",
-            "Lunch",
-            "Pranzo",
-            "Almuerzo"
+            "Coffee & lunch",
+            "Pranzo e caffè",
+            "Café y almuerzo"
+        )
+    }
+    if (referenceDate.dayOfMonth >= 16) {
+        transfer(
+            currentMonth,
+            16,
+            25_000,
+            label = text("Monthly savings", "Risparmio mensile", "Ahorro mensual")
+        )
+    }
+    if (referenceDate.dayOfMonth >= 18) {
+        transaction(
+            currentMonth,
+            18,
+            42_000,
+            TransactionType.INCOME,
+            "freelance",
+            "UI design sprint",
+            "Sprint di design UI",
+            "Sprint de diseño UI"
         )
     }
     if (referenceDate.dayOfMonth >= 19) {
@@ -821,6 +899,18 @@ internal fun demoFixture(
             "Music subscription",
             "Abbonamento musica",
             "Suscripción de música"
+        )
+    }
+    if (referenceDate.dayOfMonth >= 21) {
+        transaction(
+            currentMonth,
+            21,
+            5_240,
+            TransactionType.EXPENSE,
+            "groceries",
+            "Farmers market",
+            "Mercato rionale",
+            "Mercado local"
         )
     }
     if (referenceDate.dayOfMonth >= 23) {
@@ -948,9 +1038,36 @@ internal fun demoFixture(
             timestamp + 1,
             timestamp + 1
         ),
+        CounterpartyEntity(
+            id("counterparty", "maya"),
+            "Maya",
+            text("Colleague", "Collega", "Compañera"),
+            null,
+            timestamp + 2,
+            timestamp + 2
+        ),
+        CounterpartyEntity(
+            id("counterparty", "marco"),
+            "Marco",
+            text("Friend", "Amico", "Amigo"),
+            null,
+            timestamp + 3,
+            timestamp + 3
+        ),
+        CounterpartyEntity(
+            id("counterparty", "laura"),
+            "Laura",
+            text("Friend", "Amica", "Amiga"),
+            null,
+            timestamp + 4,
+            timestamp + 4
+        ),
     )
     val borrowedDate = showcaseMonth.atDay(5)
     val lentDate = showcaseMonth.atDay(12)
+    val mayaDate = showcaseMonth.atDay(17)
+    val marcoDate = showcaseMonth.atDay(22)
+    val lauraDate = showcaseMonth.minusMonths(1).atDay(14)
     val debts = listOf(
         DebtEntity(
             id("debt", "alex"),
@@ -971,17 +1088,61 @@ internal fun demoFixture(
             id("counterparty", "studio"),
             checkingId,
             DebtDirection.LENT,
-            35_000,
+            50_000,
             "EUR",
             epoch(lentDate),
             lentDate.toString(),
-            null,
+            referenceDate.plusDays(14).toString(),
             text("Equipment deposit", "Deposito attrezzatura", "Depósito de equipo"),
             timestamp + 1,
             timestamp + 1
         ),
+        DebtEntity(
+            id("debt", "maya"),
+            id("counterparty", "maya"),
+            checkingId,
+            DebtDirection.LENT,
+            12_000,
+            "EUR",
+            epoch(mayaDate),
+            mayaDate.toString(),
+            referenceDate.plusDays(5).toString(),
+            text("Concert tickets", "Biglietti concerto", "Entradas de concierto"),
+            timestamp + 2,
+            timestamp + 2
+        ),
+        DebtEntity(
+            id("debt", "marco"),
+            id("counterparty", "marco"),
+            checkingId,
+            DebtDirection.BORROWED,
+            8_500,
+            "EUR",
+            epoch(marcoDate),
+            marcoDate.toString(),
+            null,
+            text("Group dinner split", "Cena di gruppo", "Cena en grupo"),
+            timestamp + 3,
+            timestamp + 3
+        ),
+        DebtEntity(
+            id("debt", "laura"),
+            id("counterparty", "laura"),
+            checkingId,
+            DebtDirection.LENT,
+            9_000,
+            "EUR",
+            epoch(lauraDate),
+            lauraDate.toString(),
+            null,
+            text("Shared cab", "Taxi condiviso", "Taxi compartido"),
+            timestamp + 4,
+            timestamp + 4
+        ),
     )
     val repaymentDate = showcaseMonth.atDay(20)
+    val studioRepaymentDate = showcaseMonth.atDay(24)
+    val lauraRepaymentDate = showcaseMonth.atDay(3)
     val repayments = listOf(
         DebtRepaymentEntity(
             id("repayment", "alex-1"),
@@ -993,6 +1154,28 @@ internal fun demoFixture(
             null,
             timestamp,
             timestamp
+        ),
+        DebtRepaymentEntity(
+            id("repayment", "studio-1"),
+            id("debt", "studio"),
+            checkingId,
+            15_000,
+            epoch(studioRepaymentDate),
+            studioRepaymentDate.toString(),
+            null,
+            timestamp + 1,
+            timestamp + 1
+        ),
+        DebtRepaymentEntity(
+            id("repayment", "laura-1"),
+            id("debt", "laura"),
+            checkingId,
+            9_000,
+            epoch(lauraRepaymentDate),
+            lauraRepaymentDate.toString(),
+            null,
+            timestamp + 2,
+            timestamp + 2
         ),
     )
 

@@ -135,12 +135,12 @@ class DemoDataSeederTest {
             )
             val repository = FinanceRepository(database)
 
-            suspend fun availableMinor(): Long {
-                val savingsIds = database.accountDao().getAll()
-                    .filter { it.isSavings }
+            suspend fun availableEurMinor(): Long {
+                val eligibleIds = database.accountDao().getAll()
+                    .filter { !it.isSavings && it.currency == "EUR" }
                     .mapTo(mutableSetOf()) { it.id }
                 return database.accountBalanceDao().getAll()
-                    .filterNot { it.accountId in savingsIds }
+                    .filter { it.accountId in eligibleIds }
                     .sumOf { it.balanceMinor }
             }
 
@@ -153,7 +153,7 @@ class DemoDataSeederTest {
                     LocalDate.parse(it.localDate).isAfter(referenceDate)
                 },
             )
-            assertEquals(852_858L, availableMinor())
+            val beforeLaterCutoff = availableEurMinor()
 
             // The same fixture processed against a later cutoff still drifts: this is what the
             // marketing script must never do, and why demoSession pins the cutoff to --date.
@@ -167,7 +167,7 @@ class DemoDataSeederTest {
                     .filter { LocalDate.parse(it).isAfter(referenceDate) }
                     .sorted(),
             )
-            assertEquals(1_044_359L, availableMinor())
+            assertEquals(beforeLaterCutoff + 191_501L, availableEurMinor())
         } finally {
             database.close()
         }

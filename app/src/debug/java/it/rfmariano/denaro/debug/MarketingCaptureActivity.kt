@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -15,15 +16,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import it.rfmariano.denaro.DenaroApplication
 import it.rfmariano.denaro.R
+import it.rfmariano.denaro.data.finance.ActivityKind
 import it.rfmariano.denaro.data.finance.DebugFinanceSessionProvider
 import it.rfmariano.denaro.data.finance.FinanceSession
 import it.rfmariano.denaro.data.preferences.AmountVisibility
@@ -38,6 +44,9 @@ import it.rfmariano.denaro.ui.DebtsRouteContent
 import it.rfmariano.denaro.ui.DebtsViewModel
 import it.rfmariano.denaro.ui.HomeRouteContent
 import it.rfmariano.denaro.ui.HomeViewModel
+import it.rfmariano.denaro.ui.TransactionSearchScreen
+import it.rfmariano.denaro.ui.TransactionSearchViewModel
+import it.rfmariano.denaro.ui.isHomeFullyDrawn
 import it.rfmariano.denaro.ui.theme.DenaroTheme
 import it.rfmariano.denaro.ui.viewModelFactory
 import kotlinx.coroutines.launch
@@ -46,10 +55,11 @@ import java.util.Locale
 
 class MarketingCaptureActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
-        val localeTag = intent?.getStringExtra(EXTRA_LOCALE) ?: "en"
+        val locale = resolveCaptureLocale(intent?.getStringExtra(EXTRA_LOCALE))
+        Locale.setDefault(locale)
         val localized = newBase.createConfigurationContext(
             Configuration(newBase.resources.configuration).apply {
-                setLocale(Locale.forLanguageTag(localeTag))
+                setLocale(locale)
             },
         )
         super.attachBaseContext(localized)
@@ -57,6 +67,7 @@ class MarketingCaptureActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val localeTag = intent.getStringExtra(EXTRA_LOCALE) ?: "en"
+        Locale.setDefault(resolveCaptureLocale(localeTag))
         super.onCreate(savedInstanceState)
 
         WindowCompat.getInsetsController(window, window.decorView).hide(
@@ -90,14 +101,23 @@ class MarketingCaptureActivity : ComponentActivity() {
         const val EXTRA_THEME = "theme"
         const val EXTRA_LOCALE = "locale"
         const val EXTRA_REFERENCE_DATE = "reference_date"
+
+        fun resolveCaptureLocale(tag: String?): Locale = when (tag?.lowercase(Locale.ROOT)) {
+            "it", "it-it" -> Locale.forLanguageTag("it-IT")
+            "es", "es-es" -> Locale.forLanguageTag("es-ES")
+            null, "", "en", "en-us" -> Locale.forLanguageTag("en-US")
+            else -> Locale.forLanguageTag(tag)
+        }
     }
 }
 
 private enum class CaptureScenario {
     HOME,
+    INSIGHTS,
     ACCOUNTS,
     ACCOUNT_DETAIL,
     ACTIVITY,
+    SEARCH,
     DEBTS,
     CATEGORIES;
 
@@ -126,12 +146,13 @@ private enum class CaptureDestination(
 @Composable
 private fun CaptureContent(session: FinanceSession, scenario: CaptureScenario) {
     val repository = session.repository
+    val appLocale = LocalConfiguration.current.locales[0]
     when (scenario) {
         CaptureScenario.HOME -> CaptureScaffold(CaptureDestination.HOME) {
             val home: HomeViewModel = viewModel(
                 key = "capture-home-${session.id}",
                 factory = viewModelFactory {
-                    HomeViewModel(repository, session.initialDashboardMonth)
+                    HomeViewModel(repository, session.initialDashboardMonth, appLocale)
                 },
             )
             HomeRouteContent(
@@ -144,6 +165,38 @@ private fun CaptureContent(session: FinanceSession, scenario: CaptureScenario) {
                 onAddDebt = {},
                 onSettings = {},
                 onCategoryClick = { _, _, _, _, _, _ -> },
+            )
+        }
+
+        CaptureScenario.INSIGHTS -> CaptureScaffold(CaptureDestination.HOME) {
+            val home: HomeViewModel = viewModel(
+                key = "capture-insights-${session.id}",
+                factory = viewModelFactory {
+                    HomeViewModel(repository, session.initialDashboardMonth, appLocale)
+                },
+            )
+            val homeState by home.uiState.collectAsStateWithLifecycle()
+            val listState = rememberLazyListState()
+            val ready = isHomeFullyDrawn(homeState)
+            LaunchedEffect(ready, homeState.budgets.size) {
+                if (ready) {
+                    val hasBudgets = homeState.budgets.any {
+                        it.budget.currency == homeState.dashboard?.filter?.currency
+                    }
+                    listState.scrollToItem(if (hasBudgets) 4 else 3)
+                }
+            }
+            HomeRouteContent(
+                viewModel = home,
+                amountVisibility = AmountVisibility.VISIBLE,
+                onPrimaryToggle = {},
+                onSecondaryToggle = {},
+                onAddAccount = {},
+                onAddActivity = {},
+                onAddDebt = {},
+                onSettings = {},
+                onCategoryClick = { _, _, _, _, _, _ -> },
+                listState = listState,
             )
         }
 
@@ -191,6 +244,46 @@ private fun CaptureContent(session: FinanceSession, scenario: CaptureScenario) {
                 onPrimaryToggle = {},
                 onSecondaryToggle = {},
                 onAddActivity = {},
+                onActivityClick = {},
+            )
+        }
+
+        CaptureScenario.SEARCH -> {
+            val kindLabels = mapOf(
+                ActivityKind.INCOME to stringResource(R.string.income),
+                ActivityKind.EXPENSE to stringResource(R.string.expense),
+                ActivityKind.TRANSFER to stringResource(R.string.transfer),
+                ActivityKind.ADJUSTMENT to stringResource(R.string.balance_adjustment),
+                ActivityKind.DEBT to stringResource(R.string.debt_or_credit),
+            )
+            val demoQuery = when (appLocale.language) {
+                "it", "es" -> "alim"
+                else -> "food"
+            }
+            val searchViewModel: TransactionSearchViewModel = viewModel(
+                key = "capture-search-${session.id}-${appLocale.toLanguageTag()}",
+                factory = viewModelFactory {
+                    TransactionSearchViewModel(
+                        repository = repository,
+                        kindLabels = kindLabels,
+                        locale = appLocale,
+                    )
+                },
+            )
+            LaunchedEffect(demoQuery) {
+                searchViewModel.query.value = demoQuery
+            }
+            val searchState by searchViewModel.uiState.collectAsStateWithLifecycle()
+            TransactionSearchScreen(
+                query = demoQuery,
+                selectedKind = null,
+                state = searchState,
+                amountsVisible = true,
+                requestInitialFocus = false,
+                onInitialFocusRequested = {},
+                onQueryChange = {},
+                onKindSelected = {},
+                onBack = {},
                 onActivityClick = {},
             )
         }
