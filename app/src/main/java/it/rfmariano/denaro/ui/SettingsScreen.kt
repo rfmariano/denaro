@@ -429,7 +429,7 @@ private fun defaultScreenLabel(value: DefaultScreen): String = stringResource(
         DefaultScreen.HOME -> R.string.home
         DefaultScreen.ACCOUNTS -> R.string.accounts
         DefaultScreen.ACTIVITY -> R.string.activity
-        DefaultScreen.DEBTS -> R.string.debts
+        DefaultScreen.DEBTS -> R.string.debts_and_credits
     },
 )
 

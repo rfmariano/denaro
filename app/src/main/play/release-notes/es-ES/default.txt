@@ -1,3 +1,1 @@
-- Se añadió un buscador difuso de transacciones accesible desde la barra superior en Inicio y Movimientos.
-- Busca por descripción, categoría (incluidas las categorías principales), cuenta, importe, divisa y fecha, con tolerancia a errores tipográficos y abreviaturas.
-- Los resultados se ordenan por relevancia con coincidencias resaltadas y filtros rápidos para ingresos, gastos, transferencias y ajustes.
+- Se generalizó la terminología de deudas y créditos en la app, los widgets y los extractos, reemplazando "Recibido"/"Prestado" por "Deuda"/"Crédito".

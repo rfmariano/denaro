@@ -299,7 +299,7 @@ fun TransactionSearchScreen(
                                                     ActivityKind.ADJUSTMENT ->
                                                         R.string.balance_adjustments
 
-                                                    ActivityKind.DEBT -> R.string.debt
+                                                    ActivityKind.DEBT -> R.string.debts_and_credits
                                                 },
                                             ),
                                         )

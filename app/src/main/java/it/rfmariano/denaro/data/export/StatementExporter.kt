@@ -38,8 +38,8 @@ data class StatementLabels(
     val transferFrom: (String) -> String = { "Transfer from $it" },
     val transferTo: (String) -> String = { "Transfer to $it" },
     val balanceAdjustment: String = "Balance adjustment",
-    val borrowedFrom: (String) -> String = { "Borrowed from $it" },
-    val lentTo: (String) -> String = { "Lent to $it" },
+    val borrowedFrom: (String) -> String = { "Debt to $it" },
+    val lentTo: (String) -> String = { "Credit with $it" },
     val repaidTo: (String) -> String = { "Repaid to $it" },
     val repaidBy: (String) -> String = { "Repaid by $it" },
 )

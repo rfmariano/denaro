@@ -300,7 +300,7 @@ fun ActivityRow(
                 item.externalCounterpartyName.orEmpty(),
             )
 
-            null -> stringResource(R.string.debt)
+            null -> stringResource(R.string.debt_or_credit)
         }
     }
 

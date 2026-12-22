@@ -1,6 +1,6 @@
 Take control of your money without giving up your privacy.
 
-Denaro is a private, offline personal finance app for tracking accounts, income, expenses, transfers, debts and recurring transactions in one place. No account is required, and your financial data stays encrypted on your device.
+Denaro is a private, offline personal finance app for tracking accounts, income, expenses, transfers, debts, credits and recurring transactions in one place. No account is required, and your financial data stays encrypted on your device.
 
 See the month at a glance
 • Follow income, spending and cash flow from a clear dashboard

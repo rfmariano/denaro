@@ -1,3 +1,1 @@
-- Aggiunta una ricerca fuzzy dei movimenti accessibile dalla barra in alto in Home e Movimenti.
-- Cerca per descrizione, categoria (incluse le categorie principali), conto, importo, valuta e data, con tolleranza a refusi e abbreviazioni.
-- I risultati sono ordinati per rilevanza con corrispondenze evidenziate e filtri rapidi per entrate, uscite, trasferimenti e rettifiche.
+- Resa più generale la terminologia di debiti e crediti nell'app, nei widget e negli estratti conto, sostituendo "Preso in prestito"/"Prestato" con "Debito"/"Credito".

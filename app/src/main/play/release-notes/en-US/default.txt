@@ -1,3 +1,1 @@
-- Added a fuzzy transaction finder accessible from the top bar in Home and Activity.
-- Search across descriptions, categories (including parent categories), accounts, amounts, currencies, and dates, with typo and shorthand tolerance.
-- Results are ranked by relevance with highlighted matches and quick filters for income, expenses, transfers, and adjustments.
+- Generalized debt and credit labels across the app, widgets, and statements, replacing "Borrowed"/"Lent" with "Debt"/"Credit" and updating section titles to "Debts & credits".
