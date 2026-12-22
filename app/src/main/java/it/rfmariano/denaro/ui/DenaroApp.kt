@@ -576,7 +576,7 @@ private fun SessionDenaroApp(
                     ActivityKind.EXPENSE to stringResource(R.string.expense),
                     ActivityKind.TRANSFER to stringResource(R.string.transfer),
                     ActivityKind.ADJUSTMENT to stringResource(R.string.balance_adjustment),
-                    ActivityKind.DEBT to stringResource(R.string.debt),
+                    ActivityKind.DEBT to stringResource(R.string.debt_or_credit),
                 )
                 val searchViewModel: TransactionSearchViewModel = viewModel(
                     key = "transaction-search-${session.id}-${appLocale.toLanguageTag()}",

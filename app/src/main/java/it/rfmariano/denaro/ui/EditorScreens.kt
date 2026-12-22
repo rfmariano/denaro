@@ -630,7 +630,7 @@ fun ActivityEditorScreen(
                             ActivityKind.EXPENSE -> R.string.expense
                             ActivityKind.TRANSFER -> R.string.transfer
                             ActivityKind.ADJUSTMENT -> R.string.balance_adjustment
-                            ActivityKind.DEBT -> R.string.debt
+                            ActivityKind.DEBT -> R.string.debt_or_credit
                         },
                     )
                 },

@@ -59,7 +59,7 @@ class StatementExporterTest {
         assertEquals(100_00L, transferOut.debitMinor)
         assertNull(transferOut.creditMinor)
 
-        val borrowed = rows.first { it.description == "Borrowed from Bob" }
+        val borrowed = rows.first { it.description == "Debt to Bob" }
         assertEquals(400_00L, borrowed.creditMinor)
 
         val repayment = rows.first { it.description == "Repaid to Bob" }
@@ -340,7 +340,7 @@ class StatementExporterTest {
                 "Salary",
                 "Transfer from savings",
                 "Balance adjustment",
-                "Borrowed from Bob"
+                "Debt to Bob"
             ), descriptions
         )
         assertEquals("1950.00", lines.last()[3])

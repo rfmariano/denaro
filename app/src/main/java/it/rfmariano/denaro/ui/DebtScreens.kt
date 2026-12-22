@@ -110,7 +110,7 @@ fun DebtsRouteContent(
             TopAppBar(
                 title = {
                     Text(
-                        text = stringResource(R.string.debts),
+                        text = stringResource(R.string.debts_and_credits),
                         style = MaterialTheme.typography.headlineSmallEmphasized,
                     )
                 },
@@ -144,7 +144,7 @@ fun DebtsRouteContent(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ms_add),
-                    contentDescription = stringResource(R.string.add_debt),
+                    contentDescription = stringResource(R.string.add_debt_or_credit),
                 )
             }
         },
@@ -269,7 +269,7 @@ fun DebtsPanel(
                 modifier = Modifier.fillMaxSize(),
                 action = {
                     Button(onClick = onAddDebt) {
-                        Text(stringResource(R.string.add_debt))
+                        Text(stringResource(R.string.add_debt_or_credit))
                     }
                 },
             )
@@ -560,7 +560,13 @@ fun DebtDetailScreen(
                         IconButton(onClick = { onEdit(it.id) }) {
                             Icon(
                                 painterResource(R.drawable.ms_edit),
-                                contentDescription = stringResource(R.string.edit_debt),
+                                contentDescription = stringResource(
+                                    if (it.direction == DebtDirection.BORROWED) {
+                                        R.string.edit_debt
+                                    } else {
+                                        R.string.edit_credit
+                                    },
+                                ),
                             )
                         }
                     }
@@ -831,8 +837,12 @@ fun DebtEditorScreen(
     var counterpartyCustomized by rememberSaveable(debtId) { mutableStateOf(false) }
     var debtDefaults by remember { mutableStateOf<DebtEntryDefaults?>(null) }
     val scope = rememberCoroutineScope()
-    val saved = stringResource(R.string.debt_saved)
-    val deleted = stringResource(R.string.debt_deleted)
+    val saved = stringResource(
+        if (direction == DebtDirection.BORROWED) R.string.debt_saved else R.string.credit_saved,
+    )
+    val deleted = stringResource(
+        if (direction == DebtDirection.BORROWED) R.string.debt_deleted else R.string.credit_deleted,
+    )
     val selectedAccount = accounts.firstOrNull { it.id == accountId }
     val selectorsReady = loaded
     val belowRepaymentsWarning = selectedAccount?.let { account ->
@@ -911,7 +921,18 @@ fun DebtEditorScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(stringResource(if (debtId == null) R.string.add_debt else R.string.edit_debt))
+                    Text(
+                        stringResource(
+                            when {
+                                debtId == null && direction == DebtDirection.BORROWED ->
+                                    R.string.add_debt
+
+                                debtId == null -> R.string.add_credit
+                                direction == DebtDirection.BORROWED -> R.string.edit_debt
+                                else -> R.string.edit_credit
+                            },
+                        ),
+                    )
                 },
                 navigationIcon = { BackButton(onBack) },
                 colors = denaroTopAppBarColors(),
@@ -1133,7 +1154,17 @@ fun DebtEditorScreen(
     if (confirmDelete && debtId != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.delete_debt)) },
+            title = {
+                Text(
+                    stringResource(
+                        if (direction == DebtDirection.BORROWED) {
+                            R.string.delete_debt
+                        } else {
+                            R.string.delete_credit
+                        },
+                    ),
+                )
+            },
             text = { Text(stringResource(R.string.delete_debt_message)) },
             confirmButton = {
                 TextButton(

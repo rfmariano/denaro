@@ -265,7 +265,7 @@ fun HomeRouteContent(
                     val expenseLabel = stringResource(R.string.expense)
                     val incomeLabel = stringResource(R.string.income)
                     val transferLabel = stringResource(R.string.transfer)
-                    val debtLabel = stringResource(R.string.debt)
+                    val debtLabel = stringResource(R.string.debt_or_credit)
                     DenaroQuickAddFabMenu(
                         actions = listOf(
                             FabMenuAction(expenseLabel, R.drawable.ms_arrow_upward) {
@@ -1437,7 +1437,7 @@ fun ActivityRouteContent(
                                         ActivityKind.EXPENSE -> R.string.expense
                                         ActivityKind.TRANSFER -> R.string.transfer
                                         ActivityKind.ADJUSTMENT -> R.string.balance_adjustments
-                                        ActivityKind.DEBT -> R.string.debt
+                                        ActivityKind.DEBT -> R.string.debts_and_credits
                                     },
                                 ),
                             )
