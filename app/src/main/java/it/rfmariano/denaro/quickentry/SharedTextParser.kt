@@ -12,29 +12,6 @@ object SharedTextParser {
 
     private val URL_REGEX = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
 
-    // Non-monetary numeric noise patterns masked before scanning for amounts.
-    private val NOISE_PATTERNS = listOf(
-        // Masked card numbers / last 4 digits
-        Regex(
-            """(?i)(?:\*{2,}\s*|x{2,}\s*|[•●▪]{2,}\s*|ending\s+in\s+|ends\s+in\s+|termina\s+(?:con|en)\s+|terminada\s+en\s+|(?:card|carta|tarjeta)\s+(?:n\.?\s*)?(?:[*•●▪]+\s*)?)\d{3,4}(?!\d|[.,]\d)""",
-        ),
-        // ISO dates (2026-12-25)
-        Regex("""\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b"""),
-        // DMY / MDY dates (25/12/2026, 25.12.26, 12/25)
-        Regex("""\b\d{1,2}([-/.])\d{1,2}\1\d{2,4}\b"""),
-        Regex("""\b\d{1,2}/\d{1,2}\b"""),
-        // Clock times (14:30, 14:30:05)
-        Regex("""\b\d{1,2}:\d{2}(?::\d{2})?\b"""),
-        // Percentages (20%, 5.5 %)
-        Regex("""\b\d+(?:[.,]\d+)?\s*%"""),
-        // OTP / reference / order IDs
-        Regex("""(?i)(?:\b(?:otp|code|codice|c[oó]digo|ref|rif|order|ordine|pedido|id|n\.?)|#)\s*:?\s*\d{4,}\b"""),
-        // Phone numbers
-        Regex("""(?:\+\d{1,3}[\s-]?)?\(?\d{2,4}\)?[\s-]\d{3,4}[\s-]\d{3,4}"""),
-        // Very long digit sequences (account/card/tracking numbers)
-        Regex("""\b\d{8,}\b"""),
-    )
-
     private val SYMBOL_TO_CURRENCY = mapOf(
         "€" to "EUR",
         "£" to "GBP",
@@ -70,17 +47,40 @@ object SharedTextParser {
     private val ISO_PATTERN = COMMON_ISO_CODES.joinToString("|")
     private val PREFIX_SIGN_PATTERN = """(?:(?<![\p{L}\d] )([+-]) ?|([+-]))?"""
 
+    // Non-monetary numeric noise patterns masked before scanning for amounts.
+    private val NOISE_PATTERNS = listOf(
+        // Masked card numbers / last 4 digits
+        Regex(
+            """(?i)(?:\*{2,}\s*|x{2,}\s*|[•●▪]{2,}\s*|ending\s+in\s+|ends\s+in\s+|termina\s+(?:con|en)\s+|terminada\s+en\s+|(?:card|carta|tarjeta)\s+(?:n\.?\s*)?(?:[*•●▪]+\s*)?)\d{3,4}(?!\d|[.,]\d|\s*(?:(?-i:$SYMBOL_PATTERN)|\b(?-i:$ISO_PATTERN)\b)(?!\s*[+-]?\s*\d))""",
+        ),
+        // ISO dates (2026-12-25)
+        Regex("""\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b"""),
+        // DMY / MDY dates (25/12/2026, 25.12.26, 12/25)
+        Regex("""\b\d{1,2}([-/.])\d{1,2}\1\d{2,4}\b"""),
+        Regex("""\b\d{1,2}/\d{1,2}\b"""),
+        // Clock times (14:30, 14:30:05)
+        Regex("""\b\d{1,2}:\d{2}(?::\d{2})?\b"""),
+        // Percentages (20%, 5.5 %)
+        Regex("""\b\d+(?:[.,]\d+)?\s*%"""),
+        // OTP / reference / order IDs
+        Regex("""(?i)(?:\b(?:otp|code|codice|c[oó]digo|ref|rif|order|ordine|pedido|id|n\.?)|#)\s*:?\s*\d{4,}\b"""),
+        // Phone numbers
+        Regex("""(?:\+\d{1,3}[\s-]?)?\(?\d{2,4}\)?[\s-]\d{3,4}[\s-]\d{3,4}"""),
+        // Very long digit sequences (account/card/tracking numbers)
+        Regex("""\b\d{8,}\b"""),
+    )
+
     private val CURRENCY_BEFORE_NUMBER_REGEX = Regex(
-        """(?<!\p{L})$PREFIX_SIGN_PATTERN($SYMBOL_PATTERN|\b(?:$ISO_PATTERN)\b)\s*([+-])?\s*($NUMBER_PATTERN)(?!\p{L}|\d)""",
+        """(?<!\p{L})$PREFIX_SIGN_PATTERN($SYMBOL_PATTERN|\b(?:$ISO_PATTERN)\b)\s*([+-])?\s*($NUMBER_PATTERN)(?!\p{L}|\d|[.,]\d)""",
     )
     private val NUMBER_BEFORE_CURRENCY_REGEX = Regex(
-        """(?<!\p{L}|\d)$PREFIX_SIGN_PATTERN($NUMBER_PATTERN)\s*($SYMBOL_PATTERN|\b(?:$ISO_PATTERN)\b)(?!\p{L})""",
+        """(?<!\p{L}|\d|[.,])$PREFIX_SIGN_PATTERN($NUMBER_PATTERN)\s*($SYMBOL_PATTERN|\b(?:$ISO_PATTERN)\b)(?!\p{L})""",
     )
     private val STANDALONE_DECIMAL_REGEX = Regex(
-        """(?<!\p{L}|\d)([+-])?(\d{1,7}[.,]\d{2})(?!\p{L}|\d)""",
+        """(?<!\p{L}|\d|[.,])([+-])?((?:\d{1,3}(?:[.,]\d{3})+|\d{1,7})[.,]\d{2})(?!\p{L}|\d|[.,]\d)""",
     )
     private val STANDALONE_NUMBER_REGEX = Regex(
-        """(?<!\p{L}|\d)([+-])?(\d{1,7}(?:[.,]\d{1,2})?)(?!\p{L}|\d)""",
+        """(?<!\p{L}|\d|[.,])([+-])?((?:\d{1,3}(?:[.,]\d{3})+|\d{1,7})(?:[.,]\d{1,2})?)(?!\p{L}|\d|[.,]\d)""",
     )
 
     private val INCOME_KEYWORD_REGEX = Regex(

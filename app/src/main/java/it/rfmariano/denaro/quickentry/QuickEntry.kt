@@ -58,8 +58,6 @@ object QuickEntryIntent {
             .setAction(ACTION_PREFIX + action.name)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
-    fun parse(intent: Intent?): QuickEntryAction? = parseAction(intent?.action)
-
     fun parsePayload(intent: Intent?): ParsedQuickEntry? {
         if (intent == null) return null
         if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null

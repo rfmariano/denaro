@@ -27,6 +27,7 @@ object QuickEntryShortcuts {
         )
     }
 
+    @Synchronized
     fun publishDefaultsIfMissing(context: Context) {
         runCatching {
             if (ShortcutManagerCompat.getDynamicShortcuts(context).isEmpty()) {
@@ -35,6 +36,7 @@ object QuickEntryShortcuts {
         }
     }
 
+    @Synchronized
     fun publish(
         context: Context,
         orderedActions: List<QuickEntryAction> = DEFAULT_ORDER,

@@ -1,6 +1,5 @@
 package it.rfmariano.denaro.quickentry
 
-import android.net.Uri
 import it.rfmariano.denaro.data.finance.Money
 import java.math.BigDecimal
 import java.net.URLDecoder
@@ -18,12 +17,6 @@ object DeepLinkParser {
     private const val MAX_INTEGER_DIGITS = 15
     private const val MIN_DATE_YEAR = 1900
     private const val MAX_DATE_YEAR = 2100
-
-    fun parse(
-        uri: Uri?,
-        nowMillis: Long = System.currentTimeMillis(),
-        zoneId: ZoneId = ZoneId.systemDefault(),
-    ): ParsedQuickEntry? = parseUriString(uri?.toString(), nowMillis, zoneId)
 
     internal fun parseUriString(
         rawUri: String?,
@@ -298,7 +291,6 @@ object DeepLinkParser {
                     afterComma.isEmpty() -> return null
                     afterComma.length == 3 &&
                         beforeComma.length in 1..3 &&
-                        beforeComma != "0" &&
                         !beforeComma.startsWith('0') -> beforeComma + afterComma
 
                     else -> "$beforeComma.$afterComma"
@@ -313,7 +305,6 @@ object DeepLinkParser {
                     preferEuropeanThousands &&
                         afterDot.length == 3 &&
                         beforeDot.length in 1..3 &&
-                        beforeDot != "0" &&
                         !beforeDot.startsWith('0') -> beforeDot + afterDot
 
                     else -> text

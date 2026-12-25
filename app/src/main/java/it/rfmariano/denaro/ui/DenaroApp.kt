@@ -387,7 +387,7 @@ private fun SessionDenaroApp(
             initialQuickEntryDestination ?: preferences.defaultScreen.toTopLevelDestination(),
         )
     }
-    var handledQuickEntryId by remember {
+    var handledQuickEntryId by rememberSaveable {
         mutableStateOf(initialQuickEntry?.id)
     }
     var pendingActivityCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -408,7 +408,7 @@ private fun SessionDenaroApp(
         }
         onQuickEntryConsumed(request.id)
         if (!session.isDemo) {
-            withContext(Dispatchers.IO) {
+            scope.launch(Dispatchers.IO) {
                 QuickEntryShortcuts.reportUsed(context, request.action)
             }
         }

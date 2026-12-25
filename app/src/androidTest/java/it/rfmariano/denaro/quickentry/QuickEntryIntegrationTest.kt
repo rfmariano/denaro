@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -383,6 +384,74 @@ class QuickEntryIntegrationTest {
         composeRule.onNodeWithText(context.getString(R.string.amount))
             .assertTextContains("14.50")
         composeRule.onNodeWithText("Esselunga").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun warmDenaroAppAppliesPendingQuickEntryAcrossStateRestoration(): Unit = runBlocking {
+        repository.createAccount(AccountInput("Cash", null, 0, "EUR"))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val session = FinanceSession(
+            id = 1,
+            repository = repository,
+            isDemo = true,
+            initialDashboardMonth = YearMonth.now().toString(),
+        )
+        val financeSessionProvider = FakeFinanceSessionProvider(session)
+        val preferencesRepository = AppPreferencesRepository(context)
+        val securityPreferencesRepository = SecurityPreferencesRepository(context)
+        val processUnlockSession = ProcessUnlockSession(appLockEnabledAtProcessStart = false)
+        var pendingRequest by mutableStateOf<QuickEntryRequest?>(null)
+        var injected = false
+        val incomingRequest = QuickEntryRequest(
+            id = 88L,
+            action = QuickEntryAction.EXPENSE,
+            prefill = QuickEntryPrefill(amount = "19.90", description = "Bakery"),
+        )
+        val restorationTester = StateRestorationTester(composeRule)
+
+        restorationTester.setContent {
+            DisposableEffect(Unit) {
+                onDispose {
+                    if (!injected) {
+                        injected = true
+                        pendingRequest = incomingRequest
+                    }
+                }
+            }
+            DenaroTheme {
+                DenaroApp(
+                    state = rememberDenaroAppState(session),
+                    financeSessionProvider = financeSessionProvider,
+                    preferencesRepository = preferencesRepository,
+                    securityPreferencesRepository = securityPreferencesRepository,
+                    processUnlockSession = processUnlockSession,
+                    authenticator = object : DeviceAuthenticator {
+                        override suspend fun authenticate(title: String, subtitle: String) =
+                            DeviceAuthenticationResult.Success
+
+                        override fun openSecuritySettings() = Unit
+                    },
+                    quickEntryRequest = pendingRequest,
+                    onQuickEntryConsumed = { consumedId ->
+                        if (pendingRequest?.id == consumedId) {
+                            pendingRequest = null
+                        }
+                    },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        restorationTester.emulateSavedInstanceStateRestore()
+
+        composeRule.waitUntil(5_000) {
+            pendingRequest == null &&
+                composeRule.onAllNodesWithText("Bakery").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(context.getString(R.string.expense)).assertIsSelected()
+        composeRule.onNodeWithText(context.getString(R.string.amount))
+            .assertTextContains("19.90")
+        composeRule.onNodeWithText("Bakery").performScrollTo().assertIsDisplayed()
     }
 
     @Test

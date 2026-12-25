@@ -170,6 +170,48 @@ class SharedTextParserTest {
     }
 
     @Test
+    fun parsesStandaloneGroupedAmountsAndRejectsOverPrecisionDecimals() {
+        val usGrouped = SharedTextParser.parse("Total 1,234.56 at Esselunga")
+        assertEquals("1234.56", usGrouped?.prefill?.amount)
+        assertEquals("Esselunga", usGrouped?.prefill?.description)
+
+        val euGrouped = SharedTextParser.parse("Totale 1.234,56 presso Esselunga")
+        assertEquals("1234.56", euGrouped?.prefill?.amount)
+        assertEquals("Esselunga", euGrouped?.prefill?.description)
+
+        val groupedInteger = SharedTextParser.parse("Rent 1,250")
+        assertEquals("1250", groupedInteger?.prefill?.amount)
+        assertEquals("Rent", groupedInteger?.prefill?.description)
+
+        val maskedRefWithDecimal = SharedTextParser.parse("Ref 12345678.90")
+        assertNull(maskedRefWithDecimal?.prefill?.amount)
+
+        assertNull(SharedTextParser.parse("0.00005 EUR")?.prefill?.amount)
+        assertNull(SharedTextParser.parse("1.23456 €")?.prefill?.amount)
+        assertNull(SharedTextParser.parse("€1.23456")?.prefill?.amount)
+    }
+
+    @Test
+    fun preservesIntegerAmountsAfterCardWordsWithoutMaskingCardDigitsBeforeCurrency() {
+        val italianCardAmount = SharedTextParser.parse("Pagato con carta 150 € presso Esselunga")
+        assertEquals("150", italianCardAmount?.prefill?.amount)
+        assertEquals("EUR", italianCardAmount?.prefill?.currencyHint)
+        assertEquals("Esselunga", italianCardAmount?.prefill?.description)
+
+        val englishCardAmount = SharedTextParser.parse("Paid by card 250 EUR")
+        assertEquals("250", englishCardAmount?.prefill?.amount)
+        assertEquals("EUR", englishCardAmount?.prefill?.currencyHint)
+
+        val spanishCardAmount = SharedTextParser.parse("Pago con tarjeta 1200 EUR")
+        assertEquals("1200", spanishCardAmount?.prefill?.amount)
+        assertEquals("EUR", spanishCardAmount?.prefill?.currencyHint)
+
+        val cardDigitsThenPrefixedAmount = SharedTextParser.parse("Carta 4567 €14.50")
+        assertEquals("14.50", cardDigitsThenPrefixedAmount?.prefill?.amount)
+        assertEquals("EUR", cardDigitsThenPrefixedAmount?.prefill?.currencyHint)
+    }
+
+    @Test
     fun returnsNullOnBlankOrUrlOnlyInput() {
         assertNull(SharedTextParser.parse(null))
         assertNull(SharedTextParser.parse("   \n\t  "))
