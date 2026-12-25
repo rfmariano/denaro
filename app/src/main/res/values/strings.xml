@@ -214,6 +214,7 @@
     <string name="unsupported_currency">Unsupported currency</string>
     <string name="more_currencies_available">%1$d more - keep typing to narrow down</string>
     <string name="system_default">System default</string>
+    <string name="theme_system">System</string>
     <string name="light">Light</string>
     <string name="dark">Dark</string>
     <string name="english">English</string>

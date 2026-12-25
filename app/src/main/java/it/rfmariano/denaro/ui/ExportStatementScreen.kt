@@ -15,9 +15,13 @@ import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -29,9 +33,10 @@ import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.OutlinedButton
@@ -54,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -130,12 +136,18 @@ internal fun ExportStatementScreen(
             )
         },
     ) { padding ->
+        val layoutDirection = LocalLayoutDirection.current
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(top = padding.calculateTopPadding())
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(
+                    start = padding.calculateStartPadding(layoutDirection) + 16.dp,
+                    top = 12.dp,
+                    end = padding.calculateEndPadding(layoutDirection) + 16.dp,
+                    bottom = padding.calculateBottomPadding() + 24.dp,
+                ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             DenaroSectionCard(contentPadding = PaddingValues(18.dp)) {
@@ -237,7 +249,7 @@ internal fun ExportStatementScreen(
                         !invalidCustomRange(uiState),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 16.dp),
+                    .heightIn(min = 52.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ms_download),
@@ -279,9 +291,21 @@ private fun AccountSelector(
 ) {
     ChipFlow {
         accounts.forEach { account ->
+            val selected = account.id in selectedAccountIds
             FilterChip(
-                selected = account.id in selectedAccountIds,
-                onClick = { onToggle(account.id, account.id !in selectedAccountIds) },
+                selected = selected,
+                onClick = { onToggle(account.id, !selected) },
+                leadingIcon = if (selected) {
+                    {
+                        Icon(
+                            painter = painterResource(R.drawable.ms_check),
+                            contentDescription = null,
+                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                        )
+                    }
+                } else {
+                    null
+                },
                 label = { Text("${account.name} · ${account.currency}") },
             )
         }
@@ -302,13 +326,36 @@ private fun ColumnSelector(
             FilterChip(
                 selected = accountColumnEnabled,
                 onClick = { onAccountColumnChange(!accountColumnEnabled) },
+                leadingIcon = if (accountColumnEnabled) {
+                    {
+                        Icon(
+                            painter = painterResource(R.drawable.ms_check),
+                            contentDescription = null,
+                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                        )
+                    }
+                } else {
+                    null
+                },
                 label = { Text(stringResource(R.string.account)) },
             )
         }
         standardColumns.forEach { column ->
+            val selected = column in columns
             FilterChip(
-                selected = column in columns,
-                onClick = { onToggleColumn(column, column !in columns) },
+                selected = selected,
+                onClick = { onToggleColumn(column, !selected) },
+                leadingIcon = if (selected) {
+                    {
+                        Icon(
+                            painter = painterResource(R.drawable.ms_check),
+                            contentDescription = null,
+                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                        )
+                    }
+                } else {
+                    null
+                },
                 label = { Text(stringResource(column.labelRes())) },
             )
         }
@@ -333,7 +380,10 @@ private fun SectionHeader(
             color = MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.weight(1f))
-        IconToggleButton(checked = allSelected, onCheckedChange = { onToggleAll() }) {
+        FilledTonalIconToggleButton(
+            checked = allSelected,
+            onCheckedChange = { onToggleAll() },
+        ) {
             Icon(
                 painter = painterResource(R.drawable.ms_checklist),
                 contentDescription = selectAllDescription,
