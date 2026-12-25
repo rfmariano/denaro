@@ -1,1 +1,3 @@
+- Aggiunte scorciatoie rapide dall'icona dell'app (per uscite, entrate, trasferimenti, debiti e crediti) e un riquadro Impostazioni rapide per inserire subito una nuova uscita.
+- Condividi testo in Denaro o apri deep link per precompilare nuovi movimenti con importo, descrizione, conto e categoria rilevati.
 - Aggiunta l'opzione Nero AMOLED in Impostazioni > Aspetto per usare sfondi nero puro nel tema scuro, anche con Colore dinamico e Predefinito di sistema.
