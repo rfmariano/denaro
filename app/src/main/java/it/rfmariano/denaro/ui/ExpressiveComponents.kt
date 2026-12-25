@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -58,9 +59,12 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import it.rfmariano.denaro.R
 
 /**
@@ -76,49 +80,110 @@ fun <T> DenaroSegmentedChoiceRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    Row(
+    if (options.isEmpty()) return
+    Layout(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        options.forEachIndexed { index, option ->
-            val isSelected = option == selectedOption
-            val shapes = when {
-                options.size == 1 -> ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.MinHeight)
-                index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                index == options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-            }
-            FilledTonalToggleButton(
-                checked = isSelected,
-                onCheckedChange = { onSelect(option) },
-                enabled = enabled,
-                shapes = shapes,
-                colors = if (!enabled && isSelected) {
-                    FilledTonalToggleButtonDefaults.colors(
-                        disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(
-                            alpha = 0.78f,
-                        ),
-                        disabledContentColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(
-                            alpha = 0.88f,
-                        ),
+        content = {
+            options.forEachIndexed { index, option ->
+                val isSelected = option == selectedOption
+                val shapes = when {
+                    options.size == 1 -> ToggleButtonDefaults.shapesFor(
+                        ToggleButtonDefaults.MinHeight,
                     )
-                } else {
-                    FilledTonalToggleButtonDefaults.colors()
-                },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics {
+                    index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    index == options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                }
+                FilledTonalToggleButton(
+                    checked = isSelected,
+                    onCheckedChange = { onSelect(option) },
+                    enabled = enabled,
+                    shapes = shapes,
+                    colors = if (!enabled && isSelected) {
+                        FilledTonalToggleButtonDefaults.colors(
+                            disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(
+                                alpha = 0.78f,
+                            ),
+                            disabledContentColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(
+                                alpha = 0.88f,
+                            ),
+                        )
+                    } else {
+                        FilledTonalToggleButtonDefaults.colors()
+                    },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.semantics {
                         role = Role.RadioButton
                         selected = isSelected
                     },
-            ) {
-                Text(
-                    text = label(option),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                ) {
+                    Text(
+                        text = label(option),
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
+    ) { measurables, constraints ->
+        val count = measurables.size
+        val gapPx = ButtonGroupDefaults.ConnectedSpaceBetween.roundToPx()
+        val totalGap = gapPx * (count - 1).coerceAtLeast(0)
+        val naturalWidths = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        val layoutWidth = if (constraints.hasBoundedWidth) {
+            constraints.maxWidth
+        } else {
+            (naturalWidths.sum() + totalGap).coerceAtLeast(constraints.minWidth)
+        }
+        val availableWidth = (layoutWidth - totalGap).coerceAtLeast(0)
+        val equalWidth = if (count > 0) availableWidth / count else 0
+        val widths = when {
+            count == 1 -> listOf(availableWidth)
+            naturalWidths.all { it <= equalWidth } -> {
+                val remainder = availableWidth - equalWidth * count
+                List(count) { i -> equalWidth + if (i < remainder) 1 else 0 }
+            }
+            naturalWidths.sum() <= availableWidth -> {
+                val extra = availableWidth - naturalWidths.sum()
+                val perItem = extra / count
+                val remainder = extra % count
+                List(count) { i -> naturalWidths[i] + perItem + if (i < remainder) 1 else 0 }
+            }
+            else -> {
+                val sum = naturalWidths.sum().coerceAtLeast(1)
+                val scaled = MutableList(count) { i ->
+                    ((naturalWidths[i].toFloat() / sum) * availableWidth).roundToInt()
+                }
+                val diff = availableWidth - scaled.sum()
+                if (diff != 0) scaled[scaled.lastIndex] = (scaled.last() + diff).coerceAtLeast(0)
+                scaled
+            }
+        }
+        val minButtonHeight = ToggleButtonDefaults.MinHeight.roundToPx()
+        val targetHeight = maxOf(
+            minButtonHeight,
+            measurables.indices.maxOf { i ->
+                measurables[i].minIntrinsicHeight(widths[i])
+            },
+        ).coerceIn(constraints.minHeight, constraints.maxHeight)
+        val placeables = measurables.mapIndexed { i, measurable ->
+            measurable.measure(
+                Constraints(
+                    minWidth = widths[i],
+                    maxWidth = widths[i],
+                    minHeight = targetHeight,
+                    maxHeight = constraints.maxHeight,
+                ),
+            )
+        }
+        val layoutHeight = placeables.maxOfOrNull { it.height } ?: targetHeight
+        layout(layoutWidth, layoutHeight) {
+            var x = 0
+            placeables.forEach { placeable ->
+                val y = (layoutHeight - placeable.height) / 2
+                placeable.placeRelative(x, y)
+                x += placeable.width + gapPx
             }
         }
     }
@@ -130,6 +195,7 @@ fun denaroSegmentedItemColors(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ): ListItemColors = ListItemDefaults.segmentedColors(
     containerColor = containerColor,
+    disabledContainerColor = containerColor,
 )
 
 /** Soft tonal card container for grouping dashboard sections, summaries, and editor forms. */

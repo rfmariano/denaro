@@ -1,3 +1,4 @@
 - Nuevos accesos directos en el icono (gastos, ingresos, transferencias, deudas y créditos) y ajuste rápido para añadir un gasto al instante.
 - Comparte texto en Denaro o abre enlaces profundos para prellenar movimientos con importe, descripción, cuenta y categoría detectados.
 - Se añadió la opción Negro AMOLED en Configuración > Apariencia para usar fondos negro puro en el tema oscuro, también con Color dinámico y Predeterminado del sistema.
+- Mejoras visuales en Configuración con iconos.

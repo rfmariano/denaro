@@ -9,9 +9,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -22,15 +24,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +52,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -94,6 +98,7 @@ internal enum class BackupOperation {
 internal fun BackupSettings(
     financeSessionProvider: FinanceSessionProvider,
     snackbarHostState: SnackbarHostState,
+    exportStatementRow: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val session by financeSessionProvider.session.collectAsStateWithLifecycle()
@@ -186,53 +191,55 @@ internal fun BackupSettings(
         backupViewModel.consumeResult(result)
     }
 
-    SegmentedListItem(
-        onClick = { backupViewModel.showDialog(BackupDialog.PROTECTION) },
-        enabled = service != null && !busy,
-        shapes = ListItemDefaults.segmentedShapes(1, 4),
-        colors = denaroSegmentedItemColors(),
-        supportingContent = { Text(stringResource(R.string.create_backup_description)) },
-        trailingContent = {
-            BackupOperationIndicator(
-                visible = uiState.operation == BackupOperation.CREATE,
-                tag = "create_backup_progress",
-            )
-        },
-    ) {
-        Text(
-            text = stringResource(R.string.create_backup),
-            style = MaterialTheme.typography.titleMediumEmphasized,
+    val creatingBackup = uiState.operation == BackupOperation.CREATE
+    val restoringBackup = uiState.operation == BackupOperation.CHECK_RESTORE ||
+        uiState.operation == BackupOperation.RESTORE
+    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        exportStatementRow()
+        SettingsItem(
+            icon = R.drawable.ms_save,
+            title = stringResource(R.string.create_backup),
+            value = stringResource(R.string.create_backup_description),
+            enabled = service != null && !busy,
+            shapes = ListItemDefaults.segmentedShapes(1, 3),
+            trailingContent = if (creatingBackup) {
+                {
+                    BackupOperationIndicator(
+                        visible = true,
+                        tag = "create_backup_progress",
+                    )
+                }
+            } else {
+                null
+            },
+            onClick = { backupViewModel.showDialog(BackupDialog.PROTECTION) },
+        )
+        SettingsItem(
+            icon = R.drawable.ms_settings_backup_restore,
+            title = stringResource(R.string.restore_backup),
+            value = stringResource(
+                if (session?.isDemo == true) {
+                    R.string.restore_backup_demo_description
+                } else {
+                    R.string.restore_backup_description
+                },
+            ),
+            enabled = restoreEnabled && !busy,
+            shapes = ListItemDefaults.segmentedShapes(2, 3),
+            trailingContent = if (restoringBackup) {
+                {
+                    BackupOperationIndicator(
+                        visible = true,
+                        tag = "restore_backup_progress",
+                    )
+                }
+            } else {
+                null
+            },
+            onClick = { openDocument.launch(arrayOf(BACKUP_MIME_TYPE)) },
         )
     }
-    SegmentedListItem(
-        onClick = { openDocument.launch(arrayOf(BACKUP_MIME_TYPE)) },
-        enabled = restoreEnabled && !busy,
-        shapes = ListItemDefaults.segmentedShapes(2, 4),
-        colors = denaroSegmentedItemColors(),
-        supportingContent = {
-            Text(
-                stringResource(
-                    if (session?.isDemo == true) {
-                        R.string.restore_backup_demo_description
-                    } else {
-                        R.string.restore_backup_description
-                    },
-                ),
-            )
-        },
-        trailingContent = {
-            BackupOperationIndicator(
-                visible = uiState.operation == BackupOperation.CHECK_RESTORE ||
-                        uiState.operation == BackupOperation.RESTORE,
-                tag = "restore_backup_progress",
-            )
-        },
-    ) {
-        Text(
-            text = stringResource(R.string.restore_backup),
-            style = MaterialTheme.typography.titleMediumEmphasized,
-        )
-    }
+    Spacer(Modifier.height(12.dp))
     EraseDataRow(
         enabled = eraseEnabled && !busy,
         isDemo = session?.isDemo == true,
@@ -243,6 +250,12 @@ internal fun BackupSettings(
     when (uiState.dialog) {
         BackupDialog.PROTECTION -> AlertDialog(
             onDismissRequest = backupViewModel::dismissDialog,
+            icon = {
+                Icon(
+                    painter = painterResource(R.drawable.ms_lock),
+                    contentDescription = null,
+                )
+            },
             title = { Text(stringResource(R.string.protect_backup)) },
             text = { Text(stringResource(R.string.protect_backup_description)) },
             confirmButton = {
@@ -261,6 +274,12 @@ internal fun BackupSettings(
 
         BackupDialog.PLAIN_WARNING -> AlertDialog(
             onDismissRequest = backupViewModel::dismissDialog,
+            icon = {
+                Icon(
+                    painter = painterResource(R.drawable.ms_shield),
+                    contentDescription = null,
+                )
+            },
             title = { Text(stringResource(R.string.unprotected_backup)) },
             text = { Text(stringResource(R.string.unprotected_backup_warning)) },
             confirmButton = {
@@ -343,6 +362,12 @@ internal fun RestoreConfirmationDialog(
     val replacesCurrentData = currentCounts.total > 0
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                painter = painterResource(R.drawable.ms_settings_backup_restore),
+                contentDescription = null,
+            )
+        },
         title = {
             Text(
                 stringResource(
@@ -439,29 +464,25 @@ internal fun EraseDataRow(
     onClick: () -> Unit,
 ) {
     val actionColor = MaterialTheme.colorScheme.error.copy(alpha = if (enabled) 1f else 0.38f)
-    SegmentedListItem(
-        onClick = onClick,
+    SettingsItem(
+        icon = R.drawable.ms_delete,
+        title = stringResource(R.string.erase_data),
+        value = stringResource(
+            if (isDemo) R.string.erase_data_demo_description else R.string.erase_data_description,
+        ),
         enabled = enabled,
-        shapes = ListItemDefaults.segmentedShapes(3, 4),
-        colors = denaroSegmentedItemColors(),
-        supportingContent = {
-            Text(
-                stringResource(
-                    if (isDemo) R.string.erase_data_demo_description else R.string.erase_data_description,
-                ),
-            )
-        },
-        trailingContent = {
-            BackupOperationIndicator(visible = erasing, tag = "erase_data_progress")
+        shapes = ListItemDefaults.segmentedShapes(0, 1),
+        titleColor = actionColor,
+        iconContainerColor = MaterialTheme.colorScheme.errorContainer,
+        iconContentColor = MaterialTheme.colorScheme.onErrorContainer,
+        trailingContent = if (erasing) {
+            { BackupOperationIndicator(visible = true, tag = "erase_data_progress") }
+        } else {
+            null
         },
         modifier = Modifier.testTag("erase_data_action"),
-    ) {
-        Text(
-            text = stringResource(R.string.erase_data),
-            style = MaterialTheme.typography.titleMediumEmphasized,
-            color = actionColor,
-        )
-    }
+        onClick = onClick,
+    )
 }
 
 @Composable
@@ -471,14 +492,24 @@ internal fun EraseDataConfirmationDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                painter = painterResource(R.drawable.ms_delete),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+            )
+        },
         title = { Text(stringResource(R.string.erase_data_question)) },
         text = { Text(stringResource(R.string.erase_data_warning)) },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
                 modifier = Modifier.testTag("erase_data_confirm"),
             ) {
-                Text(stringResource(R.string.erase), color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.erase))
             }
         },
         dismissButton = {
@@ -489,7 +520,14 @@ internal fun EraseDataConfirmationDialog(
 
 @Composable
 internal fun BackupOperationIndicator(visible: Boolean, tag: String) {
-    if (visible) CircularProgressIndicator(Modifier.testTag(tag))
+    if (visible) {
+        CircularProgressIndicator(
+            modifier = Modifier
+                .size(24.dp)
+                .testTag(tag),
+            strokeWidth = 2.5.dp,
+        )
+    }
 }
 
 internal suspend fun publishBackupResult(

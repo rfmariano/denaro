@@ -37,6 +37,25 @@ internal fun resolveDenaroColorScheme(
     else -> LightColorScheme
 }
 
+internal fun denaroPreviewColorSchemes(
+    context: android.content.Context,
+    dynamicColor: Boolean,
+    amoledBlack: Boolean,
+): Pair<ColorScheme, ColorScheme> {
+    val useDynamic = dynamicColor && supportsDynamicColor()
+    val light = resolveDenaroColorScheme(
+        useDarkTheme = false,
+        amoledBlack = false,
+        dynamicColorScheme = if (useDynamic) dynamicLightColorScheme(context) else null,
+    )
+    val dark = resolveDenaroColorScheme(
+        useDarkTheme = true,
+        amoledBlack = amoledBlack,
+        dynamicColorScheme = if (useDynamic) dynamicDarkColorScheme(context) else null,
+    )
+    return light to dark
+}
+
 @Composable
 fun DenaroTheme(
     darkTheme: Boolean? = null,
