@@ -354,4 +354,22 @@
     <string name="dynamic_color_description">Adatta i colori allo sfondo del dispositivo</string>
     <string name="quick_add">Aggiunta rapida</string>
     <string name="close_menu">Chiudi menu</string>
+    <string name="shortcut_expense_short">Uscita</string>
+    <string name="shortcut_expense_long">Aggiungi uscita</string>
+    <string name="shortcut_income_short">Entrata</string>
+    <string name="shortcut_income_long">Aggiungi entrata</string>
+    <string name="shortcut_transfer_short">Trasferimento</string>
+    <string name="shortcut_transfer_long">Aggiungi trasferimento</string>
+    <string name="shortcut_debt_short">Debito</string>
+    <string name="shortcut_debt_long">Aggiungi debito</string>
+    <string name="shortcut_credit_short">Credito</string>
+    <string name="shortcut_credit_long">Aggiungi credito</string>
+    <string name="qs_tile_label">Aggiungi uscita</string>
+    <string name="qs_tile_content_description">Aggiungi uscita in Denaro</string>
+    <string name="qs_tile_settings_title">Riquadro Impostazioni rapide</string>
+    <string name="qs_tile_settings_description">Aggiungi un riquadro per inserire subito una nuova uscita</string>
+    <string name="qs_tile_added">Riquadro aggiunto alle Impostazioni rapide.</string>
+    <string name="qs_tile_already_added">Il riquadro è già nelle Impostazioni rapide.</string>
+    <string name="qs_tile_add_failed">Impossibile aggiungere il riquadro alle Impostazioni rapide.</string>
+    <string name="share_add_transaction">Aggiungi a Denaro</string>
 </resources>

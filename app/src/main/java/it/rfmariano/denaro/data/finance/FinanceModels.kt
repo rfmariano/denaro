@@ -275,3 +275,18 @@ data class TransferAccountSuggestions(
     val preferredSourceId: String? = null,
     val preferredDestinationIds: Map<String, String> = emptyMap(),
 )
+
+const val QUICK_ENTRY_USAGE_WINDOW_MILLIS: Long = 90L * 24L * 60L * 60L * 1_000L
+
+data class QuickEntryActionUsage(
+    val recentIncomeCount: Long = 0,
+    val recentExpenseCount: Long = 0,
+    val recentTransferCount: Long = 0,
+    val recentBorrowCount: Long = 0,
+    val recentLendCount: Long = 0,
+    val totalIncomeCount: Long = 0,
+    val totalExpenseCount: Long = 0,
+    val totalTransferCount: Long = 0,
+    val totalBorrowCount: Long = 0,
+    val totalLendCount: Long = 0,
+)

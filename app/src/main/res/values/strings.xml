@@ -354,4 +354,22 @@
     <string name="dynamic_color_description">Match colors to your wallpaper</string>
     <string name="quick_add">Quick add</string>
     <string name="close_menu">Close menu</string>
+    <string name="shortcut_expense_short">Expense</string>
+    <string name="shortcut_expense_long">Add expense</string>
+    <string name="shortcut_income_short">Income</string>
+    <string name="shortcut_income_long">Add income</string>
+    <string name="shortcut_transfer_short">Transfer</string>
+    <string name="shortcut_transfer_long">Add transfer</string>
+    <string name="shortcut_debt_short">Debt</string>
+    <string name="shortcut_debt_long">Add debt</string>
+    <string name="shortcut_credit_short">Credit</string>
+    <string name="shortcut_credit_long">Add credit</string>
+    <string name="qs_tile_label">Add expense</string>
+    <string name="qs_tile_content_description">Add expense in Denaro</string>
+    <string name="qs_tile_settings_title">Quick Settings tile</string>
+    <string name="qs_tile_settings_description">Add a tile to jump straight to a new expense</string>
+    <string name="qs_tile_added">Quick Settings tile added.</string>
+    <string name="qs_tile_already_added">Quick Settings tile is already added.</string>
+    <string name="qs_tile_add_failed">Couldn’t add the Quick Settings tile.</string>
+    <string name="share_add_transaction">Add to Denaro</string>
 </resources>
