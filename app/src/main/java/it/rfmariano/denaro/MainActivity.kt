@@ -33,8 +33,12 @@ import it.rfmariano.denaro.data.migration.MigrationResult
 import it.rfmariano.denaro.data.migration.MigrationViewModel
 import it.rfmariano.denaro.data.preferences.ThemeMode
 import it.rfmariano.denaro.data.security.AndroidDeviceAuthenticator
+import it.rfmariano.denaro.quickentry.QuickEntryAction
 import it.rfmariano.denaro.quickentry.QuickEntryIntent
+import it.rfmariano.denaro.quickentry.QuickEntryPrefill
 import it.rfmariano.denaro.quickentry.QuickEntryRequest
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import it.rfmariano.denaro.ui.AppLockGate
 import it.rfmariano.denaro.ui.DenaroApp
 import it.rfmariano.denaro.ui.DenaroAppPreloader
@@ -71,7 +75,11 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
-        acceptQuickEntryIntent(intent)
+        if (savedInstanceState == null) {
+            acceptQuickEntryIntent(intent)
+        } else {
+            restoreQuickEntryRequest(savedInstanceState)
+        }
         val denaroApplication = application as DenaroApplication
         val financeSessionProvider = denaroApplication.financeSessionProvider
         val securityPreferencesRepository = denaroApplication.securityPreferencesRepository
@@ -163,6 +171,32 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        quickEntryRequest?.let { pending ->
+            outState.putLong(STATE_QUICK_ENTRY_ID, pending.id)
+            outState.putString(STATE_QUICK_ENTRY_ACTION, pending.action.name)
+            pending.prefill?.let { prefill ->
+                outState.putString(STATE_QUICK_ENTRY_PREFILL, Json.encodeToString(prefill))
+            }
+        }
+    }
+
+    private fun restoreQuickEntryRequest(savedInstanceState: Bundle) {
+        val actionName = savedInstanceState.getString(STATE_QUICK_ENTRY_ACTION) ?: return
+        val action = runCatching { QuickEntryAction.valueOf(actionName) }.getOrNull() ?: return
+        val id = savedInstanceState.getLong(STATE_QUICK_ENTRY_ID, 0L)
+        if (id == 0L) return
+        val prefill = savedInstanceState.getString(STATE_QUICK_ENTRY_PREFILL)?.let { json ->
+            runCatching { Json.decodeFromString<QuickEntryPrefill>(json) }.getOrNull()
+        }
+        quickEntryRequest = QuickEntryRequest(
+            id = id,
+            action = action,
+            prefill = prefill,
+        )
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -170,11 +204,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun acceptQuickEntryIntent(intent: Intent?) {
-        val action = QuickEntryIntent.parse(intent) ?: return
+        val parsed = QuickEntryIntent.parsePayload(intent) ?: return
         quickEntrySequence += 1
         quickEntryRequest = QuickEntryRequest(
             id = SystemClock.elapsedRealtimeNanos() + quickEntrySequence,
-            action = action,
+            action = parsed.action,
+            prefill = parsed.prefill,
         )
     }
 
@@ -190,6 +225,12 @@ class MainActivity : AppCompatActivity() {
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
+    }
+
+    private companion object {
+        const val STATE_QUICK_ENTRY_ID = "quick_entry_id"
+        const val STATE_QUICK_ENTRY_ACTION = "quick_entry_action"
+        const val STATE_QUICK_ENTRY_PREFILL = "quick_entry_prefill"
     }
 }
 

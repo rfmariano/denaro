@@ -791,7 +791,37 @@ interface ActivityDao {
         currency: String,
         accountId: String?,
     ): Flow<List<DashboardAggregateRecord>>
+
+    @Query(
+        """
+        SELECT
+            (SELECT COUNT(*) FROM transactions WHERE type = 'INCOME' AND recurring_rule_id IS NULL AND created_at >= :sinceMillis) AS recentIncomeCount,
+            (SELECT COUNT(*) FROM transactions WHERE type = 'EXPENSE' AND recurring_rule_id IS NULL AND created_at >= :sinceMillis) AS recentExpenseCount,
+            (SELECT COUNT(*) FROM transfers WHERE created_at >= :sinceMillis) AS recentTransferCount,
+            (SELECT COUNT(*) FROM debts WHERE direction = 'BORROWED' AND created_at >= :sinceMillis) AS recentBorrowCount,
+            (SELECT COUNT(*) FROM debts WHERE direction = 'LENT' AND created_at >= :sinceMillis) AS recentLendCount,
+            (SELECT COUNT(*) FROM transactions WHERE type = 'INCOME' AND recurring_rule_id IS NULL) AS totalIncomeCount,
+            (SELECT COUNT(*) FROM transactions WHERE type = 'EXPENSE' AND recurring_rule_id IS NULL) AS totalExpenseCount,
+            (SELECT COUNT(*) FROM transfers) AS totalTransferCount,
+            (SELECT COUNT(*) FROM debts WHERE direction = 'BORROWED') AS totalBorrowCount,
+            (SELECT COUNT(*) FROM debts WHERE direction = 'LENT') AS totalLendCount
+        """,
+    )
+    fun observeQuickEntryActionUsage(sinceMillis: Long): Flow<QuickEntryActionUsageRecord>
 }
+
+data class QuickEntryActionUsageRecord(
+    val recentIncomeCount: Long,
+    val recentExpenseCount: Long,
+    val recentTransferCount: Long,
+    val recentBorrowCount: Long,
+    val recentLendCount: Long,
+    val totalIncomeCount: Long,
+    val totalExpenseCount: Long,
+    val totalTransferCount: Long,
+    val totalBorrowCount: Long,
+    val totalLendCount: Long,
+)
 
 @Dao
 interface BudgetDao {

@@ -71,6 +71,7 @@ import it.rfmariano.denaro.data.finance.TransferAccountSuggestions
 import it.rfmariano.denaro.data.finance.TransferInput
 import it.rfmariano.denaro.data.local.RecurrenceFrequency
 import it.rfmariano.denaro.data.local.TransactionType
+import it.rfmariano.denaro.quickentry.QuickEntryMatcher
 import it.rfmariano.denaro.ui.theme.denaroColors
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -311,13 +312,16 @@ fun ActivityEditorScreen(
     val allAccounts by repository.observeAllAccounts().collectAsStateWithLifecycle(emptyList())
     val categories by repository.observeCategories(includeArchived = true)
         .collectAsStateWithLifecycle(emptyList())
+    val initialPrefill = route.prefill.takeIf { route.id == null && route.recurringRuleId == null }
     var kind by rememberSaveable { mutableStateOf(route.kind) }
     var accountId by rememberSaveable { mutableStateOf(route.accountId.orEmpty()) }
     var destinationId by rememberSaveable { mutableStateOf("") }
-    var amount by rememberSaveable { mutableStateOf("") }
-    var description by rememberSaveable { mutableStateOf("") }
+    var amount by rememberSaveable { mutableStateOf(initialPrefill?.amount.orEmpty()) }
+    var description by rememberSaveable { mutableStateOf(initialPrefill?.description.orEmpty()) }
     var categoryId by rememberSaveable { mutableStateOf<String?>(null) }
-    var occurredAt by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
+    var occurredAt by rememberSaveable {
+        mutableLongStateOf(initialPrefill?.occurredAtMillis ?: System.currentTimeMillis())
+    }
     var recurringRuleId by rememberSaveable { mutableStateOf<String?>(null) }
     var isScheduled by rememberSaveable {
         mutableStateOf(route.scheduled || route.recurringRuleId != null)
@@ -340,6 +344,9 @@ fun ActivityEditorScreen(
     }
     var transferSourceCustomized by rememberSaveable(route.id) { mutableStateOf(false) }
     var transferDestinationCustomized by rememberSaveable(route.id) { mutableStateOf(false) }
+    var prefillCategoryApplied by rememberSaveable(route.id, route.recurringRuleId, route.entryId) {
+        mutableStateOf(initialPrefill?.categoryQuery.isNullOrBlank())
+    }
     var isSaving by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showFrequencyMenu by remember { mutableStateOf(false) }
@@ -369,17 +376,52 @@ fun ActivityEditorScreen(
             val routeAccountId = route.accountId?.takeIf { requestedId ->
                 accounts.any { it.id == requestedId }
             }
+            val prefillAccountId = if (kind == route.kind) {
+                QuickEntryMatcher.matchAccount(accounts, initialPrefill?.accountQuery)?.id
+            } else {
+                null
+            }
             if (routeAccountId != null) {
                 if (!transactionAccountCustomized) accountId = routeAccountId
+            } else if (prefillAccountId != null) {
+                if (!transactionAccountCustomized) accountId = prefillAccountId
             } else {
                 val preferredAccountId = repository.getPreferredTransactionAccountId(
                     TransactionType.valueOf(kind.name),
                 )?.takeIf { preferredId -> accounts.any { it.id == preferredId } }
+                val currencyHintAccountId = if (kind == route.kind) {
+                    QuickEntryMatcher.matchAccountByCurrency(
+                        accounts = accounts,
+                        currencyCode = initialPrefill?.currencyHint,
+                        preferredAccountId = preferredAccountId,
+                    )?.id
+                } else {
+                    null
+                }
                 if (!transactionAccountCustomized) {
-                    accountId = preferredAccountId ?: accounts.first().id
+                    accountId = currencyHintAccountId ?: preferredAccountId ?: accounts.first().id
                 }
             }
             initializedTransactionKind = kind
+        }
+    }
+    LaunchedEffect(categories, route.id, route.recurringRuleId, kind, prefillCategoryApplied) {
+        if (
+            route.id == null &&
+            route.recurringRuleId == null &&
+            kind != ActivityKind.TRANSFER &&
+            kind == route.kind &&
+            !prefillCategoryApplied &&
+            categories.isNotEmpty()
+        ) {
+            if (categoryId == null) {
+                categoryId = QuickEntryMatcher.matchCategory(
+                    categories = categories,
+                    type = TransactionType.valueOf(kind.name),
+                    query = initialPrefill?.categoryQuery,
+                )?.id
+            }
+            prefillCategoryApplied = true
         }
     }
     LaunchedEffect(accounts, route.id) {
@@ -403,8 +445,38 @@ fun ActivityEditorScreen(
             transferSuggestionsLoaded &&
             !transferDefaultsApplied
         ) {
+            val prefillSourceId = if (kind == route.kind) {
+                QuickEntryMatcher.matchAccount(accounts, initialPrefill?.accountQuery)?.id
+            } else {
+                null
+            }
+            val prefillDestCandidate = if (kind == route.kind) {
+                QuickEntryMatcher.matchAccount(accounts, initialPrefill?.destinationAccountQuery)
+            } else {
+                null
+            }
             val sourceId = if (transferSourceCustomized) {
                 accountId
+            } else if (prefillSourceId != null) {
+                prefillSourceId
+            } else if (prefillDestCandidate != null) {
+                val compatibleSources = accounts.filter {
+                    it.id != prefillDestCandidate.id &&
+                        it.currency == prefillDestCandidate.currency &&
+                        it.fractionDigits == prefillDestCandidate.fractionDigits
+                }
+                transferSuggestions.preferredSourceId?.takeIf { preferred ->
+                    compatibleSources.any { it.id == preferred }
+                }
+                    ?: accountId.takeIf { selected ->
+                        compatibleSources.any { it.id == selected }
+                    }
+                    ?: compatibleSources.firstOrNull()?.id
+                    ?: transferSuggestions.preferredSourceId
+                    ?: accountId.takeIf { selected ->
+                        accounts.any { it.id == selected }
+                    }
+                    ?: accounts.first().id
             } else {
                 transferSuggestions.preferredSourceId
                     ?: accountId.takeIf { selected ->
@@ -414,7 +486,25 @@ fun ActivityEditorScreen(
             }
             accountId = sourceId
             if (!transferDestinationCustomized) {
-                destinationId = suggestedDestinationId(
+                val sourceAccount = accounts.firstOrNull { it.id == sourceId }
+                val eligibleDestinations = if (sourceAccount != null) {
+                    accounts.filter {
+                        it.id != sourceId &&
+                            it.currency == sourceAccount.currency &&
+                            it.fractionDigits == sourceAccount.fractionDigits
+                    }
+                } else {
+                    emptyList()
+                }
+                val prefillDestId = if (kind == route.kind) {
+                    QuickEntryMatcher.matchAccount(
+                        eligibleDestinations,
+                        initialPrefill?.destinationAccountQuery,
+                    )?.id
+                } else {
+                    null
+                }
+                destinationId = prefillDestId ?: suggestedDestinationId(
                     sourceId = sourceId,
                     accounts = accounts,
                     suggestions = transferSuggestions,

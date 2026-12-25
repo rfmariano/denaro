@@ -354,4 +354,22 @@
     <string name="dynamic_color_description">Adapta los colores a tu fondo de pantalla</string>
     <string name="quick_add">Añadir rápido</string>
     <string name="close_menu">Cerrar menú</string>
+    <string name="shortcut_expense_short">Gasto</string>
+    <string name="shortcut_expense_long">Añadir gasto</string>
+    <string name="shortcut_income_short">Ingreso</string>
+    <string name="shortcut_income_long">Añadir ingreso</string>
+    <string name="shortcut_transfer_short">Transferencia</string>
+    <string name="shortcut_transfer_long">Añadir transferencia</string>
+    <string name="shortcut_debt_short">Deuda</string>
+    <string name="shortcut_debt_long">Añadir deuda</string>
+    <string name="shortcut_credit_short">Crédito</string>
+    <string name="shortcut_credit_long">Añadir crédito</string>
+    <string name="qs_tile_label">Añadir gasto</string>
+    <string name="qs_tile_content_description">Añadir gasto en Denaro</string>
+    <string name="qs_tile_settings_title">Ajuste rápido</string>
+    <string name="qs_tile_settings_description">Añade un acceso rápido para registrar un nuevo gasto</string>
+    <string name="qs_tile_added">Ajuste rápido añadido.</string>
+    <string name="qs_tile_already_added">El ajuste rápido ya está añadido.</string>
+    <string name="qs_tile_add_failed">No se pudo añadir el ajuste rápido.</string>
+    <string name="share_add_transaction">Añadir a Denaro</string>
 </resources>

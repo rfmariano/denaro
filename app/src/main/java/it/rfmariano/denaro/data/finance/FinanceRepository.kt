@@ -43,6 +43,26 @@ class FinanceRepository(
 ) {
     private val recurrenceProcessor = RecurrenceProcessor(database, clock)
 
+    fun observeQuickEntryActionUsage(
+        windowMillis: Long = QUICK_ENTRY_USAGE_WINDOW_MILLIS,
+    ): Flow<QuickEntryActionUsage> {
+        val sinceMillis = (clock() - windowMillis).coerceAtLeast(0L)
+        return database.activityDao().observeQuickEntryActionUsage(sinceMillis).map { record ->
+            QuickEntryActionUsage(
+                recentIncomeCount = record.recentIncomeCount,
+                recentExpenseCount = record.recentExpenseCount,
+                recentTransferCount = record.recentTransferCount,
+                recentBorrowCount = record.recentBorrowCount,
+                recentLendCount = record.recentLendCount,
+                totalIncomeCount = record.totalIncomeCount,
+                totalExpenseCount = record.totalExpenseCount,
+                totalTransferCount = record.totalTransferCount,
+                totalBorrowCount = record.totalBorrowCount,
+                totalLendCount = record.totalLendCount,
+            )
+        }
+    }
+
     fun observeCategories(includeArchived: Boolean = false): Flow<List<CategorySummary>> =
         database.categoryDao().observeAllWithUsage().map { categories ->
             categories

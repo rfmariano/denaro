@@ -81,6 +81,8 @@ import it.rfmariano.denaro.data.finance.Money
 import it.rfmariano.denaro.data.local.DebtDirection
 import it.rfmariano.denaro.data.preferences.AmountVisibility
 import it.rfmariano.denaro.data.preferences.DefaultHideMode
+import it.rfmariano.denaro.quickentry.QuickEntryMatcher
+import it.rfmariano.denaro.quickentry.QuickEntryPrefill
 import it.rfmariano.denaro.ui.theme.denaroColors
 import it.rfmariano.denaro.ui.theme.tabularNumbers
 import kotlinx.coroutines.flow.first
@@ -798,6 +800,7 @@ fun DebtEditorScreen(
     repository: FinanceRepository,
     debtId: String?,
     initialDirection: DebtDirection = DebtDirection.BORROWED,
+    prefill: QuickEntryPrefill? = null,
     onBack: () -> Unit,
     onFinished: (String) -> Unit,
     onDeleted: () -> Unit,
@@ -807,13 +810,16 @@ fun DebtEditorScreen(
         .collectAsStateWithLifecycle(emptyList())
     val counterparties by remember(repository) { repository.observeCounterparties(includeArchived = true) }
         .collectAsStateWithLifecycle(emptyList())
+    val initialPrefill = prefill.takeIf { debtId == null }
     var direction by rememberSaveable { mutableStateOf(initialDirection) }
     var counterpartyId by rememberSaveable { mutableStateOf("") }
     var accountId by rememberSaveable { mutableStateOf("") }
-    var amount by rememberSaveable { mutableStateOf("") }
-    var openedAt by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
+    var amount by rememberSaveable { mutableStateOf(initialPrefill?.amount.orEmpty()) }
+    var openedAt by rememberSaveable {
+        mutableLongStateOf(initialPrefill?.occurredAtMillis ?: System.currentTimeMillis())
+    }
     var dueDate by rememberSaveable { mutableStateOf<String?>(null) }
-    var note by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf(initialPrefill?.description.orEmpty()) }
     var hasRepayments by rememberSaveable { mutableStateOf(false) }
     var repaidAmountMinor by rememberSaveable { mutableLongStateOf(0L) }
     var loaded by rememberSaveable(debtId) { mutableStateOf(debtId == null) }
@@ -878,9 +884,21 @@ fun DebtEditorScreen(
             accounts.isNotEmpty()
         ) {
             if (!accountCustomized) {
-                accountId = defaults?.accountId?.takeIf { preferredId ->
-                    accounts.any { it.id == preferredId && it.archivedAt == null }
-                } ?: accounts.firstOrNull { it.archivedAt == null }?.id.orEmpty()
+                val prefillAccountId = if (direction == initialDirection) {
+                    QuickEntryMatcher.matchAccount(accounts, initialPrefill?.accountQuery)?.id
+                        ?: QuickEntryMatcher.matchAccountByCurrency(
+                            accounts = accounts,
+                            currencyCode = initialPrefill?.currencyHint,
+                            preferredAccountId = defaults?.accountId,
+                        )?.id
+                } else {
+                    null
+                }
+                accountId = prefillAccountId
+                    ?: defaults?.accountId?.takeIf { preferredId ->
+                        accounts.any { it.id == preferredId && it.archivedAt == null }
+                    }
+                    ?: accounts.firstOrNull { it.archivedAt == null }?.id.orEmpty()
             }
             accountDefaultsAppliedDirection = direction
         }
@@ -894,9 +912,19 @@ fun DebtEditorScreen(
             counterparties.isNotEmpty()
         ) {
             if (!counterpartyCustomized) {
-                counterpartyId = defaults?.counterpartyId?.takeIf { preferredId ->
-                    counterparties.any { it.id == preferredId && it.archivedAt == null }
-                } ?: counterparties.firstOrNull { it.archivedAt == null }?.id.orEmpty()
+                val prefillCounterpartyId = if (direction == initialDirection) {
+                    QuickEntryMatcher.matchCounterparty(
+                        counterparties,
+                        initialPrefill?.counterpartyQuery,
+                    )?.id
+                } else {
+                    null
+                }
+                counterpartyId = prefillCounterpartyId
+                    ?: defaults?.counterpartyId?.takeIf { preferredId ->
+                        counterparties.any { it.id == preferredId && it.archivedAt == null }
+                    }
+                    ?: counterparties.firstOrNull { it.archivedAt == null }?.id.orEmpty()
             }
             counterpartyDefaultsAppliedDirection = direction
         }

@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -58,8 +59,14 @@ import it.rfmariano.denaro.data.security.DeviceAuthenticator
 import it.rfmariano.denaro.data.security.ProcessUnlockSession
 import it.rfmariano.denaro.data.security.SecurityPreferencesRepository
 import it.rfmariano.denaro.quickentry.QuickEntryAction
+import it.rfmariano.denaro.quickentry.QuickEntryPrefill
 import it.rfmariano.denaro.quickentry.QuickEntryRequest
+import it.rfmariano.denaro.quickentry.QuickEntryShortcuts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -117,6 +124,7 @@ data class ActivityEditorRoute(
     val scheduled: Boolean = false,
     val accountId: String? = null,
     val entryId: Long? = null,
+    val prefill: QuickEntryPrefill? = null,
 ) : NavKey
 
 @Serializable
@@ -127,6 +135,7 @@ private data class DebtEditorRoute(
     val debtId: String? = null,
     val initialDirection: DebtDirection = DebtDirection.BORROWED,
     val entryId: Long? = null,
+    val prefill: QuickEntryPrefill? = null,
 ) : NavKey
 
 @Serializable
@@ -135,19 +144,41 @@ private data class DebtRepaymentEditorRoute(val debtId: String, val repaymentId:
 
 private fun QuickEntryRequest.toEditorRoute(): NavKey = when (action) {
     QuickEntryAction.INCOME ->
-        ActivityEditorRoute(kind = ActivityKind.INCOME, entryId = id)
+        ActivityEditorRoute(
+            kind = ActivityKind.INCOME,
+            scheduled = prefill?.scheduled == true,
+            entryId = id,
+            prefill = prefill,
+        )
 
     QuickEntryAction.EXPENSE ->
-        ActivityEditorRoute(kind = ActivityKind.EXPENSE, entryId = id)
+        ActivityEditorRoute(
+            kind = ActivityKind.EXPENSE,
+            scheduled = prefill?.scheduled == true,
+            entryId = id,
+            prefill = prefill,
+        )
 
     QuickEntryAction.TRANSFER ->
-        ActivityEditorRoute(kind = ActivityKind.TRANSFER, entryId = id)
+        ActivityEditorRoute(
+            kind = ActivityKind.TRANSFER,
+            entryId = id,
+            prefill = prefill,
+        )
 
     QuickEntryAction.BORROW ->
-        DebtEditorRoute(initialDirection = DebtDirection.BORROWED, entryId = id)
+        DebtEditorRoute(
+            initialDirection = DebtDirection.BORROWED,
+            entryId = id,
+            prefill = prefill,
+        )
 
     QuickEntryAction.LEND ->
-        DebtEditorRoute(initialDirection = DebtDirection.LENT, entryId = id)
+        DebtEditorRoute(
+            initialDirection = DebtDirection.LENT,
+            entryId = id,
+            prefill = prefill,
+        )
 }
 
 private fun QuickEntryRequest.targetDestination(): TopLevelDestination = when (action) {
@@ -298,7 +329,21 @@ private fun SessionDenaroApp(
 ) {
     val session = state.session
     val repository = session.repository
+    val context = LocalContext.current
+    val appLocaleTag = LocalConfiguration.current.locales[0].toLanguageTag()
     val preferences by preferencesRepository.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(session.id, session.isDemo, appLocaleTag) {
+        if (session.isDemo) return@LaunchedEffect
+        repository.observeQuickEntryActionUsage()
+            .map(QuickEntryShortcuts::rankActions)
+            .distinctUntilChanged()
+            .collect { rankedActions ->
+                withContext(Dispatchers.IO) {
+                    QuickEntryShortcuts.publish(context, rankedActions)
+                }
+            }
+    }
     val initialQuickEntry = remember { quickEntryRequest }
     val initialQuickEntryRoute = remember(initialQuickEntry) {
         initialQuickEntry?.toEditorRoute()
@@ -313,30 +358,36 @@ private fun SessionDenaroApp(
             arrayOf(HomeRoute(session.id))
         }
     }
+    val initialActivityRoutes = remember {
+        if (
+            initialQuickEntryRoute != null &&
+            initialQuickEntryDestination == TopLevelDestination.ACTIVITY
+        ) {
+            arrayOf(ActivityRoute(session.id), initialQuickEntryRoute)
+        } else {
+            arrayOf(ActivityRoute(session.id))
+        }
+    }
+    val initialDebtsRoutes = remember {
+        if (
+            initialQuickEntryRoute != null &&
+            initialQuickEntryDestination == TopLevelDestination.DEBTS
+        ) {
+            arrayOf(DebtsRoute(session.id), initialQuickEntryRoute)
+        } else {
+            arrayOf(DebtsRoute(session.id))
+        }
+    }
     val homeBackStack = rememberNavBackStack(*initialHomeRoutes)
     val accountsBackStack = rememberNavBackStack(AccountsRoute(session.id))
-    val activityBackStack = if (
-        initialQuickEntryRoute != null &&
-        initialQuickEntryDestination == TopLevelDestination.ACTIVITY
-    ) {
-        rememberNavBackStack(ActivityRoute(session.id), initialQuickEntryRoute)
-    } else {
-        rememberNavBackStack(ActivityRoute(session.id))
-    }
-    val debtsBackStack = if (
-        initialQuickEntryRoute != null &&
-        initialQuickEntryDestination == TopLevelDestination.DEBTS
-    ) {
-        rememberNavBackStack(DebtsRoute(session.id), initialQuickEntryRoute)
-    } else {
-        rememberNavBackStack(DebtsRoute(session.id))
-    }
-    var currentDestination by rememberSaveable(initialQuickEntry?.id) {
+    val activityBackStack = rememberNavBackStack(*initialActivityRoutes)
+    val debtsBackStack = rememberNavBackStack(*initialDebtsRoutes)
+    var currentDestination by rememberSaveable {
         mutableStateOf(
             initialQuickEntryDestination ?: preferences.defaultScreen.toTopLevelDestination(),
         )
     }
-    var handledQuickEntryId by remember {
+    var handledQuickEntryId by rememberSaveable {
         mutableStateOf(initialQuickEntry?.id)
     }
     var pendingActivityCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -346,18 +397,21 @@ private fun SessionDenaroApp(
 
     LaunchedEffect(quickEntryRequest?.id) {
         val request = quickEntryRequest ?: return@LaunchedEffect
-        if (handledQuickEntryId == request.id) {
-            onQuickEntryConsumed(request.id)
-            return@LaunchedEffect
+        if (handledQuickEntryId != request.id) {
+            val destination = request.targetDestination()
+            currentDestination = destination
+            when (destination) {
+                TopLevelDestination.DEBTS -> debtsBackStack.add(request.toEditorRoute())
+                else -> activityBackStack.add(request.toEditorRoute())
+            }
+            handledQuickEntryId = request.id
         }
-        val destination = request.targetDestination()
-        currentDestination = destination
-        when (destination) {
-            TopLevelDestination.DEBTS -> debtsBackStack.add(request.toEditorRoute())
-            else -> activityBackStack.add(request.toEditorRoute())
-        }
-        handledQuickEntryId = request.id
         onQuickEntryConsumed(request.id)
+        if (!session.isDemo) {
+            scope.launch(Dispatchers.IO) {
+                QuickEntryShortcuts.reportUsed(context, request.action)
+            }
+        }
     }
 
     val homeViewModel = state.homeViewModel
@@ -645,6 +699,7 @@ private fun SessionDenaroApp(
                     repository,
                     route.debtId,
                     initialDirection = route.initialDirection,
+                    prefill = route.prefill,
                     onBack = onBackButton,
                     onFinished = { backStack.removeLastOrNull() },
                     onDeleted = {
@@ -783,10 +838,6 @@ private fun SessionDenaroApp(
     val hideNavigationChrome = when (backStack.lastOrNull()) {
         is HomeRoute, is AccountsRoute, is ActivityRoute, is DebtsRoute -> false
         else -> true
-    }
-    if (quickEntryRequest != null && handledQuickEntryId != quickEntryRequest.id) {
-        Box(Modifier.fillMaxSize())
-        return
     }
     val navigationSuiteState = rememberNavigationSuiteScaffoldState(
         initialValue = if (hideNavigationChrome) {

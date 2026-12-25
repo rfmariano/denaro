@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,6 +54,10 @@ import it.rfmariano.denaro.data.security.DeviceAuthenticationResult
 import it.rfmariano.denaro.data.security.DeviceAuthenticator
 import it.rfmariano.denaro.data.security.ProcessUnlockSession
 import it.rfmariano.denaro.data.security.SecurityPreferencesRepository
+import it.rfmariano.denaro.quickentry.AndroidQuickSettingsTileRequester
+import it.rfmariano.denaro.quickentry.QuickSettingsTileRequestResult
+import it.rfmariano.denaro.quickentry.QuickSettingsTileRequester
+import it.rfmariano.denaro.quickentry.supportsRequestAddQuickSettingsTile
 import it.rfmariano.denaro.ui.theme.supportsDynamicColor
 import kotlinx.coroutines.launch
 
@@ -75,12 +80,22 @@ fun SettingsScreen(
     onCategories: () -> Unit,
     onCounterparties: () -> Unit,
     onExportStatement: () -> Unit,
+    quickSettingsTileRequester: QuickSettingsTileRequester? = null,
 ) {
+    val context = LocalContext.current
+    val resolvedTileRequester = remember(context, quickSettingsTileRequester) {
+        quickSettingsTileRequester ?: if (supportsRequestAddQuickSettingsTile()) {
+            AndroidQuickSettingsTileRequester(context)
+        } else {
+            null
+        }
+    }
     val preferences by preferencesRepository.state.collectAsStateWithLifecycle()
     val securityPreferences by securityPreferencesRepository.state.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
     var authenticationInProgress by remember { mutableStateOf(false) }
+    var tileRequestInProgress by remember { mutableStateOf(false) }
     var showSecuritySetupDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -88,6 +103,9 @@ fun SettingsScreen(
     val authenticationSubtitle = stringResource(R.string.confirm_security_change_description)
     val authenticationCanceled = stringResource(R.string.authentication_canceled)
     val authenticationUnavailable = stringResource(R.string.authentication_unavailable)
+    val tileAddedMessage = stringResource(R.string.qs_tile_added)
+    val tileAlreadyAddedMessage = stringResource(R.string.qs_tile_already_added)
+    val tileAddFailedMessage = stringResource(R.string.qs_tile_add_failed)
     val dynamicColorSupported = supportsDynamicColor()
 
     fun setAppLockEnabled(enabled: Boolean) {
@@ -187,32 +205,58 @@ fun SettingsScreen(
             }
 
             SectionLabel(R.string.general)
+            val generalCount = if (resolvedTileRequester != null) 5 else 4
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 SettingsItem(
                     title = stringResource(R.string.default_screen),
                     value = defaultScreenLabel(preferences.defaultScreen),
-                    shapes = ListItemDefaults.segmentedShapes(0, 4),
+                    shapes = ListItemDefaults.segmentedShapes(0, generalCount),
                     onClick = { dialog = SettingsDialog.DEFAULT_SCREEN },
                 )
                 SwitchSettingsItem(
                     title = stringResource(R.string.show_all_currencies),
                     value = stringResource(R.string.show_all_currencies_description),
                     checked = preferences.showAllCurrencies,
-                    shapes = ListItemDefaults.segmentedShapes(1, 4),
+                    shapes = ListItemDefaults.segmentedShapes(1, generalCount),
                     onCheckedChange = preferencesRepository::setShowAllCurrencies,
                 )
                 SettingsItem(
                     title = stringResource(R.string.categories),
                     value = stringResource(R.string.manage_categories),
-                    shapes = ListItemDefaults.segmentedShapes(2, 4),
+                    shapes = ListItemDefaults.segmentedShapes(2, generalCount),
                     onClick = onCategories,
                 )
                 SettingsItem(
                     title = stringResource(R.string.counterparties),
                     value = stringResource(R.string.manage_counterparties),
-                    shapes = ListItemDefaults.segmentedShapes(3, 4),
+                    shapes = ListItemDefaults.segmentedShapes(3, generalCount),
                     onClick = onCounterparties,
                 )
+                if (resolvedTileRequester != null) {
+                    SettingsItem(
+                        title = stringResource(R.string.qs_tile_settings_title),
+                        value = stringResource(R.string.qs_tile_settings_description),
+                        shapes = ListItemDefaults.segmentedShapes(4, generalCount),
+                        onClick = {
+                            if (tileRequestInProgress) return@SettingsItem
+                            tileRequestInProgress = true
+                            resolvedTileRequester.requestAddTile { result ->
+                                tileRequestInProgress = false
+                                val message = when (result) {
+                                    QuickSettingsTileRequestResult.ADDED -> tileAddedMessage
+                                    QuickSettingsTileRequestResult.ALREADY_ADDED ->
+                                        tileAlreadyAddedMessage
+
+                                    QuickSettingsTileRequestResult.DISMISSED -> null
+                                    QuickSettingsTileRequestResult.FAILED -> tileAddFailedMessage
+                                }
+                                message?.let {
+                                    scope.launch { snackbarHostState.showSnackbar(it) }
+                                }
+                            }
+                        },
+                    )
+                }
             }
 
             SectionLabel(R.string.data)

@@ -9,4 +9,14 @@
     <color name="widget_transfer">#A5CCDF</color>
     <color name="widget_borrow">#8DD5B3</color>
     <color name="widget_lend">#B3CCBE</color>
+    <color name="shortcut_expense_bg">#5A1D22</color>
+    <color name="shortcut_expense_fg">#FFB4AB</color>
+    <color name="shortcut_income_bg">#005231</color>
+    <color name="shortcut_income_fg">#96F6BE</color>
+    <color name="shortcut_transfer_bg">#244C5B</color>
+    <color name="shortcut_transfer_fg">#C1E8FB</color>
+    <color name="shortcut_debt_bg">#4E4800</color>
+    <color name="shortcut_debt_fg">#F0E582</color>
+    <color name="shortcut_credit_bg">#354B41</color>
+    <color name="shortcut_credit_fg">#CEE9DA</color>
 </resources>
