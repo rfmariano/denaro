@@ -1,5 +1,6 @@
 package it.rfmariano.denaro.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
@@ -115,6 +116,25 @@ internal val DarkColorScheme = darkColorScheme(
     onTertiaryFixed = Color(0xFF001F29),
     onTertiaryFixedVariant = Color(0xFF244C5B),
 )
+
+/**
+ * Adapts a dark [ColorScheme] for AMOLED displays by replacing base surfaces with pure black
+ * (`#000000`) while keeping stepped near-black container tones so cards, segmented lists,
+ * navigation bars, dialogs, and progress tracks remain clearly distinguishable.
+ */
+internal fun ColorScheme.toAmoledBlack(): ColorScheme = copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceDim = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF0F0F0F),
+    surfaceContainer = Color(0xFF151515),
+    surfaceContainerHigh = Color(0xFF1E1E1E),
+    surfaceContainerHighest = Color(0xFF272727),
+    surfaceBright = Color(0xFF2E2E2E),
+)
+
+internal val AmoledDarkColorScheme = DarkColorScheme.toAmoledBlack()
 
 /** Semantic roles Material 3 doesn't provide: money in (positive) and caution (warning). */
 @Immutable

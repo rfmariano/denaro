@@ -1,1 +1,1 @@
-- Resa più generale la terminologia di debiti e crediti nell'app, nei widget e negli estratti conto, sostituendo "Preso in prestito"/"Prestato" con "Debito"/"Credito".
+- Aggiunta l'opzione Nero AMOLED in Impostazioni > Aspetto per usare sfondi nero puro nel tema scuro, anche con Colore dinamico e Predefinito di sistema.

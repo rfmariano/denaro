@@ -1,1 +1,1 @@
-- Generalized debt and credit labels across the app, widgets, and statements, replacing "Borrowed"/"Lent" with "Debt"/"Credit" and updating section titles to "Debts & credits".
+- Added an AMOLED black option in Settings > Appearance for pure black backgrounds in dark theme, including with Dynamic color and System default.

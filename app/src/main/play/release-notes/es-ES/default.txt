@@ -1,1 +1,1 @@
-- Se generalizó la terminología de deudas y créditos en la app, los widgets y los extractos, reemplazando "Recibido"/"Prestado" por "Deuda"/"Crédito".
+- Se añadió la opción Negro AMOLED en Configuración > Apariencia para usar fondos negro puro en el tema oscuro, también con Color dinámico y Predeterminado del sistema.

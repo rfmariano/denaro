@@ -74,7 +74,9 @@ class MarketingCaptureActivity : ComponentActivity() {
             WindowInsetsCompat.Type.systemBars(),
         )
         val scenario = CaptureScenario.from(intent.getStringExtra(EXTRA_SCENARIO))
-        val darkTheme = intent.getStringExtra(EXTRA_THEME) == "dark"
+        val themeExtra = intent.getStringExtra(EXTRA_THEME)
+        val darkTheme = themeExtra == "dark" || themeExtra == "amoled"
+        val amoledBlack = themeExtra == "amoled"
         val referenceDate = intent.getStringExtra(EXTRA_REFERENCE_DATE)
             ?.let(LocalDate::parse)
             ?: LocalDate.now()
@@ -84,7 +86,7 @@ class MarketingCaptureActivity : ComponentActivity() {
         lifecycleScope.launch {
             val session = provider.prepareCapture(localeTag, referenceDate)
             setContent {
-                DenaroTheme(darkTheme = darkTheme) {
+                DenaroTheme(darkTheme = darkTheme, amoledBlack = amoledBlack) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background,

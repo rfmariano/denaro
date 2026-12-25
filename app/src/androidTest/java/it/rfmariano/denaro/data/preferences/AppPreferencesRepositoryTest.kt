@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -98,6 +99,7 @@ class AppPreferencesRepositoryTest {
 
         repository.restoreGeneralPreferences(
             AppPreferences(
+                amoledBlack = true,
                 showAllCurrencies = true,
                 amountVisibility = AmountVisibility.DISCREET,
                 defaultHideMode = DefaultHideMode.ALL_AMOUNTS,
@@ -105,9 +107,22 @@ class AppPreferencesRepositoryTest {
         )
 
         val restored = AppPreferencesRepository(context).state.value
+        assertTrue(restored.amoledBlack)
         assertTrue(restored.showAllCurrencies)
         assertEquals(AmountVisibility.DISCREET, restored.amountVisibility)
         assertEquals(DefaultHideMode.ALL_AMOUNTS, restored.defaultHideMode)
+    }
+
+    @Test
+    fun amoledBlackPreferenceDefaultsOffAndSurvivesRepositoryRecreation() {
+        val repository = AppPreferencesRepository(context)
+        assertFalse(repository.state.value.amoledBlack)
+
+        repository.setAmoledBlack(true)
+        assertTrue(AppPreferencesRepository(context).state.value.amoledBlack)
+
+        repository.setAmoledBlack(false)
+        assertFalse(AppPreferencesRepository(context).state.value.amoledBlack)
     }
 
     @Test

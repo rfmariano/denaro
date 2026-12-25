@@ -154,7 +154,7 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             SectionLabel(R.string.appearance)
-            val appearanceCount = if (dynamicColorSupported) 3 else 2
+            val appearanceCount = if (dynamicColorSupported) 4 else 3
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 SettingsItem(
                     title = stringResource(R.string.theme),
@@ -162,12 +162,20 @@ fun SettingsScreen(
                     shapes = ListItemDefaults.segmentedShapes(0, appearanceCount),
                     onClick = { dialog = SettingsDialog.THEME },
                 )
+                SwitchSettingsItem(
+                    title = stringResource(R.string.amoled_black),
+                    value = stringResource(R.string.amoled_black_description),
+                    checked = preferences.amoledBlack,
+                    enabled = preferences.themeMode != ThemeMode.LIGHT,
+                    shapes = ListItemDefaults.segmentedShapes(1, appearanceCount),
+                    onCheckedChange = preferencesRepository::setAmoledBlack,
+                )
                 if (dynamicColorSupported) {
                     SwitchSettingsItem(
                         title = stringResource(R.string.dynamic_color),
                         value = stringResource(R.string.dynamic_color_description),
                         checked = preferences.dynamicColor,
-                        shapes = ListItemDefaults.segmentedShapes(1, appearanceCount),
+                        shapes = ListItemDefaults.segmentedShapes(2, appearanceCount),
                         onCheckedChange = preferencesRepository::setDynamicColor,
                     )
                 }

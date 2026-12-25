@@ -2,6 +2,7 @@ package it.rfmariano.denaro.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
@@ -23,21 +24,38 @@ val MaterialTheme.denaroColors: DenaroExtendedColors
 
 fun supportsDynamicColor(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
+internal fun resolveDenaroColorScheme(
+    useDarkTheme: Boolean,
+    amoledBlack: Boolean,
+    dynamicColorScheme: ColorScheme? = null,
+): ColorScheme = when {
+    dynamicColorScheme != null ->
+        if (useDarkTheme && amoledBlack) dynamicColorScheme.toAmoledBlack() else dynamicColorScheme
+
+    useDarkTheme && amoledBlack -> AmoledDarkColorScheme
+    useDarkTheme -> DarkColorScheme
+    else -> LightColorScheme
+}
+
 @Composable
 fun DenaroTheme(
     darkTheme: Boolean? = null,
     dynamicColor: Boolean = false,
+    amoledBlack: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val useDarkTheme = darkTheme ?: isSystemInDarkTheme()
     val context = LocalContext.current
-    val colorScheme = when {
-        dynamicColor && supportsDynamicColor() ->
-            if (useDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-
-        useDarkTheme -> DarkColorScheme
-        else -> LightColorScheme
+    val dynamicScheme = if (dynamicColor && supportsDynamicColor()) {
+        if (useDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        null
     }
+    val colorScheme = resolveDenaroColorScheme(
+        useDarkTheme = useDarkTheme,
+        amoledBlack = amoledBlack,
+        dynamicColorScheme = dynamicScheme,
+    )
     CompositionLocalProvider(
         LocalDenaroColors provides if (useDarkTheme) DarkExtendedColors else LightExtendedColors,
     ) {
