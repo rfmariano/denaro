@@ -1,1 +1,3 @@
-- Generalized debt and credit labels across the app, widgets, and statements, replacing "Borrowed"/"Lent" with "Debt"/"Credit" and updating section titles to "Debts & credits".
+- Added quick-entry launcher shortcuts (for expenses, income, transfers, debts, and credits) and a Quick Settings tile to add an expense directly.
+- Share text to Denaro or open deep links to prefill new transactions with detected amount, description, account, and category.
+- Added an AMOLED black option in Settings > Appearance for pure black backgrounds in dark theme, including with Dynamic color and System default.
