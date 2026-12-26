@@ -1,33 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <exclude
-        domain="database"
-        path="denaro_native.db" />
-    <exclude
-        domain="database"
-        path="denaro_native.db-wal" />
-    <exclude
-        domain="database"
-        path="denaro_native.db-shm" />
-    <exclude
-        domain="database"
-        path="denaro_native.db-journal" />
-    <exclude
-        domain="file"
-        path="SQLite/denaro.db" />
-    <exclude
-        domain="file"
-        path="SQLite/denaro.db-wal" />
-    <exclude
-        domain="file"
-        path="SQLite/denaro.db-shm" />
-    <exclude
-        domain="file"
-        path="SQLite/denaro.db-journal" />
-    <exclude
-        domain="sharedpref"
-        path="SecureStore.xml" />
-    <exclude
-        domain="sharedpref"
-        path="denaro_security_preferences.xml" />
+    <include domain="sharedpref" path="denaro_preferences.xml" />
 </full-backup-content>

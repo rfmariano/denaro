@@ -970,6 +970,10 @@ class FinanceRepository(
         val zoneId = ZoneId.systemDefault()
         val occurrence = Instant.ofEpochMilli(input.nextOccurrenceAt).atZone(zoneId)
         val startAt = occurrence.startOfDayMillis(zoneId)
+        require(
+            startAt in RecurrenceCalculator.MIN_OCCURRENCE_EPOCH_MILLIS..
+                RecurrenceCalculator.MAX_OCCURRENCE_EPOCH_MILLIS,
+        ) { "Date is invalid" }
         database.recurringRuleDao().insert(
             RecurringRuleEntity(
                 id = id,
@@ -1003,6 +1007,11 @@ class FinanceRepository(
         requireActiveAccount(input.accountId, allowedArchivedAccountId = existing.accountId)
         val zoneId = ZoneId.of(existing.timezoneId)
         val occurrence = Instant.ofEpochMilli(input.nextOccurrenceAt).atZone(zoneId)
+        val nextOccurrenceAt = occurrence.startOfDayMillis(zoneId)
+        require(
+            nextOccurrenceAt in RecurrenceCalculator.MIN_OCCURRENCE_EPOCH_MILLIS..
+                RecurrenceCalculator.MAX_OCCURRENCE_EPOCH_MILLIS,
+        ) { "Date is invalid" }
         database.recurringRuleDao().update(
             existing.copy(
                 accountId = input.accountId,
@@ -1014,7 +1023,7 @@ class FinanceRepository(
                 intervalCount = input.intervalCount,
                 anchorDay = occurrence.anchorDay(input.frequency),
                 anchorMonth = occurrence.anchorMonth(input.frequency),
-                nextOccurrenceAt = occurrence.startOfDayMillis(zoneId),
+                nextOccurrenceAt = nextOccurrenceAt,
                 updatedAt = clock(),
             ),
         )
@@ -1036,13 +1045,21 @@ class FinanceRepository(
         }
         requireActiveAccount(existing.accountId)
         val now = clock()
+        var steps = 0
         while (existing.nextOccurrenceAt <= now) {
-            existing = existing.copy(
-                nextOccurrenceAt = RecurrenceCalculator.nextOccurrence(
-                    existing,
-                    existing.nextOccurrenceAt,
-                ),
+            steps++
+            require(steps <= MAX_RESUME_ADVANCE_STEPS) {
+                "Scheduled transaction is too far in the past to resume"
+            }
+            val next = RecurrenceCalculator.nextOccurrence(
+                existing,
+                existing.nextOccurrenceAt,
             )
+            require(
+                next > existing.nextOccurrenceAt &&
+                    next <= RecurrenceCalculator.MAX_OCCURRENCE_EPOCH_MILLIS,
+            ) { "Scheduled transaction date is out of bounds" }
+            existing = existing.copy(nextOccurrenceAt = next)
         }
         database.recurringRuleDao().update(
             existing.copy(isActive = true, updatedAt = now),
@@ -1144,7 +1161,13 @@ class FinanceRepository(
     ) {
         require(input.amountMinor > 0) { "Amount must be greater than zero" }
         require(input.intervalCount > 0) { "Interval must be greater than zero" }
-        require(input.nextOccurrenceAt >= 0) { "Date is invalid" }
+        require(input.intervalCount <= RecurrenceCalculator.MAX_INTERVAL_COUNT) {
+            "Interval cannot exceed ${RecurrenceCalculator.MAX_INTERVAL_COUNT}"
+        }
+        require(
+            input.nextOccurrenceAt in
+                RecurrenceCalculator.MIN_OCCURRENCE_EPOCH_MILLIS..RecurrenceCalculator.MAX_OCCURRENCE_EPOCH_MILLIS,
+        ) { "Date is invalid" }
         validateCategoryForType(
             input.categoryId,
             input.transactionType,
@@ -1219,6 +1242,7 @@ class FinanceRepository(
 
     private fun java.time.ZonedDateTime.startOfDayMillis(zoneId: ZoneId): Long =
         toLocalDate().atStartOfDay(zoneId).toInstant().toEpochMilli()
+            .coerceAtLeast(RecurrenceCalculator.MIN_OCCURRENCE_EPOCH_MILLIS)
 
     private fun java.time.ZonedDateTime.anchorDay(
         frequency: RecurrenceFrequency,
@@ -1296,6 +1320,10 @@ class FinanceRepository(
         archivedAt = archivedAt,
         usageCount = usageCount,
     )
+
+    private companion object {
+        const val MAX_RESUME_ADVANCE_STEPS = 50_000
+    }
 }
 
 internal fun buildTransferAccountSuggestions(

@@ -82,6 +82,21 @@ class ProcessUnlockSessionTest {
         assertTrue(session.unlocked.value)
     }
 
+    @Test
+    fun lockImmediatelyLocksUnlockedSessionAndClearsBackgroundTimestamp() {
+        val session = unlockedSession()
+        session.onAppBackgrounded(elapsedRealtimeMillis = 1_000L)
+
+        session.lock()
+
+        assertFalse(session.unlocked.value)
+        session.onAppForegrounded(
+            elapsedRealtimeMillis = 1_500L,
+            appLockEnabled = true,
+        )
+        assertFalse(session.unlocked.value)
+    }
+
     private fun unlockedSession() =
         ProcessUnlockSession(appLockEnabledAtProcessStart = true).apply { unlock() }
 }

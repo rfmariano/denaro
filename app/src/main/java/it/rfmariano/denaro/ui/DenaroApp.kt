@@ -309,8 +309,10 @@ fun DenaroApp(
     authenticator: DeviceAuthenticator,
     quickEntryRequest: QuickEntryRequest? = null,
     onQuickEntryConsumed: (Long) -> Unit = {},
+    initialLaunchRestore: Boolean = false,
+    onInitialLaunchRestoreConsumed: () -> Unit = {},
 ) {
-    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(initialLaunchRestore) }
     val settingsScrollState = rememberScrollState()
 
     key(state.session.id) {
@@ -324,6 +326,8 @@ fun DenaroApp(
             quickEntryRequest = quickEntryRequest,
             onQuickEntryConsumed = onQuickEntryConsumed,
             initialSettingsOpen = settingsOpen,
+            initialLaunchRestore = initialLaunchRestore,
+            onInitialLaunchRestoreConsumed = onInitialLaunchRestoreConsumed,
             onSettingsOpenChanged = { settingsOpen = it },
             settingsScrollState = settingsScrollState,
         )
@@ -341,6 +345,8 @@ private fun SessionDenaroApp(
     quickEntryRequest: QuickEntryRequest?,
     onQuickEntryConsumed: (Long) -> Unit,
     initialSettingsOpen: Boolean,
+    initialLaunchRestore: Boolean,
+    onInitialLaunchRestoreConsumed: () -> Unit,
     onSettingsOpenChanged: (Boolean) -> Unit,
     settingsScrollState: ScrollState,
 ) {
@@ -369,8 +375,8 @@ private fun SessionDenaroApp(
         initialQuickEntry?.targetDestination()
     }
     val initialHomeRoutes = remember {
-        if (initialSettingsOpen) {
-            arrayOf(HomeRoute(session.id), SettingsRoute())
+        if (initialSettingsOpen || initialLaunchRestore) {
+            arrayOf(HomeRoute(session.id), SettingsRoute(launchRestore = initialLaunchRestore))
         } else {
             arrayOf(HomeRoute(session.id))
         }
@@ -401,8 +407,18 @@ private fun SessionDenaroApp(
     val debtsBackStack = rememberNavBackStack(*initialDebtsRoutes)
     var currentDestination by rememberSaveable {
         mutableStateOf(
-            initialQuickEntryDestination ?: preferences.defaultScreen.toTopLevelDestination(),
+            when {
+                initialLaunchRestore -> TopLevelDestination.HOME
+                initialQuickEntryDestination != null -> initialQuickEntryDestination
+                else -> preferences.defaultScreen.toTopLevelDestination()
+            },
         )
+    }
+    LaunchedEffect(initialLaunchRestore) {
+        if (initialLaunchRestore) {
+            onSettingsOpenChanged(true)
+            onInitialLaunchRestoreConsumed()
+        }
     }
     var handledQuickEntryId by rememberSaveable {
         mutableStateOf(initialQuickEntry?.id)

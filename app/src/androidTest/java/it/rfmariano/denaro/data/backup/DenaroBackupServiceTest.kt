@@ -240,7 +240,7 @@ class DenaroBackupServiceTest {
             seed(database)
             val ruleDao = database.recurringRuleDao()
             val rule = requireNotNull(ruleDao.getById("r1"))
-            ruleDao.update(rule.copy(accountId = "a2", updatedAt = 20))
+            ruleDao.update(rule.copy(accountId = "a2", isActive = false, updatedAt = 20))
             val service = DenaroBackupService(database, "2.0-test")
             val backup = ByteArrayOutputStream().also { service.create(it, null) }.toByteArray()
 
@@ -289,7 +289,7 @@ class DenaroBackupServiceTest {
     }
 
     @Test
-    fun eraseFinanceDataDeletesRecordsButPreservesLegacyImportHistory() = runBlocking {
+    fun eraseFinanceDataDeletesRecordsAndLegacyImportHistory() = runBlocking {
         withDatabase { database ->
             seed(database)
             val marker = LegacyImportEntity(
@@ -307,7 +307,7 @@ class DenaroBackupServiceTest {
             DenaroBackupService(database, "2.0-test").eraseFinanceData()
 
             assertTrue(snapshot(database).isEmpty())
-            assertEquals(marker, database.legacyImportDao().get(marker.source))
+            assertEquals(null, database.legacyImportDao().get(marker.source))
         }
     }
 

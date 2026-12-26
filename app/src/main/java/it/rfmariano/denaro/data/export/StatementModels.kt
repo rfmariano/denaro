@@ -5,6 +5,7 @@ import it.rfmariano.denaro.data.local.DebtEntity
 import it.rfmariano.denaro.data.local.DebtRepaymentEntity
 import it.rfmariano.denaro.data.local.TransactionEntity
 import it.rfmariano.denaro.data.local.TransferEntity
+import java.math.BigInteger
 
 enum class StatementColumn {
     ACCOUNT,
@@ -64,11 +65,14 @@ data class StatementRow(
     val creditMinor: Long?,
     val debitMinor: Long?,
     val deltaMinor: Long,
+    val creditMinorExact: BigInteger? = creditMinor?.let(BigInteger::valueOf),
+    val debitMinorExact: BigInteger? = debitMinor?.let(BigInteger::valueOf),
+    val deltaMinorExact: BigInteger = BigInteger.valueOf(deltaMinor),
 )
 
 data class BalancedStatementRow(
     val row: StatementRow,
-    val balanceMinor: Long,
+    val balanceMinor: BigInteger,
 )
 
 data class StatementExport(

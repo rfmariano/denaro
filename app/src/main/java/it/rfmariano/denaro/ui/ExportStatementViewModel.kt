@@ -3,7 +3,6 @@ package it.rfmariano.denaro.ui
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import it.rfmariano.denaro.data.export.DEFAULT_STATEMENT_COLUMNS
@@ -173,8 +172,7 @@ internal class ExportStatementViewModel(
                     runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
                 }
                 throw error
-            } catch (error: Throwable) {
-                Log.e("ExportStatement", "Failed to export statement", error)
+            } catch (_: Throwable) {
                 withContext(ioDispatcher) {
                     runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
                 }

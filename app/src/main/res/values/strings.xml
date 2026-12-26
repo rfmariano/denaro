@@ -387,4 +387,15 @@
     <string name="first_entry_hint_description">Tap + below to add an expense, income, transfer, or debt.</string>
     <string name="first_entry_hint_action">Add expense</string>
     <string name="dismiss">Dismiss</string>
+    <string name="screen_security_required_by_app_lock">Stays on while app lock is enabled</string>
+    <string name="database_recovery_title">Couldn’t open encrypted database</string>
+    <string name="database_recovery_key_unavailable_description">Denaro couldn’t access the encryption key for your local database in Android Keystore. You can retry, restore from a .denaro backup, or reset the local encrypted database.</string>
+    <string name="database_recovery_description">Denaro couldn’t open your local encrypted database. You can retry, restore from a .denaro backup, or reset the local encrypted database.</string>
+    <string name="database_recovery_restore_backup">Restore from backup</string>
+    <string name="database_recovery_reset_database">Reset encrypted database</string>
+    <string name="database_recovery_restore_confirm_title">Clear unreadable database and restore?</string>
+    <string name="database_recovery_restore_confirm_message">This permanently deletes the unreadable local database and its key, creates a fresh encrypted database, and opens .denaro backup restore.</string>
+    <string name="database_recovery_reset_confirm_title">Reset encrypted database?</string>
+    <string name="database_recovery_reset_confirm_message">This permanently deletes the unreadable local database and its encryption key so Denaro can start fresh. Any local records without a backup will be lost.</string>
+    <string name="database_recovery_reset_confirm_action">Reset database</string>
 </resources>

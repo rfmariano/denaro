@@ -16,7 +16,8 @@ class MigrationViewModel(application: Application) : AndroidViewModel(applicatio
 
     val result: StateFlow<MigrationResult?> = _result.asStateFlow()
 
-    init {
+    fun startIfNeeded() {
+        if (_result.value != null || migrationJob?.isActive == true) return
         migrate()
     }
 

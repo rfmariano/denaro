@@ -15,7 +15,7 @@ object DeepLinkParser {
     private const val MAX_DESCRIPTION_LENGTH = 200
     private const val MAX_QUERY_PARAM_LENGTH = 120
     private const val MAX_INTEGER_DIGITS = 15
-    private const val MIN_DATE_YEAR = 1900
+    private const val MIN_DATE_YEAR = 1970
     private const val MAX_DATE_YEAR = 2100
 
     internal fun parseUriString(
@@ -212,7 +212,7 @@ object DeepLinkParser {
                 val time = Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalTime()
                 date.atTime(time).atZone(zoneId).toInstant().toEpochMilli()
             }
-        }.getOrNull()
+        }.getOrNull()?.takeIf { it >= 0L }
     }
 
     private fun parseBoolean(raw: String?): Boolean = when (raw?.trim()?.lowercase(Locale.ROOT)) {

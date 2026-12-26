@@ -14,36 +14,83 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+class DatabaseKeyUnavailableException(
+    message: String,
+    cause: Throwable? = null,
+) : IllegalStateException(message, cause)
+
 open class DatabaseKeyManager(context: Context) {
     private val envelopeFile = AtomicFile(
         File(ensureNoBackupDirectory(context), KEY_ENVELOPE_FILE),
     )
 
-    open fun getOrCreatePassphrase(): ByteArray {
-        val wrappingKey = getOrCreateWrappingKey()
-        if (envelopeFile.baseFile.exists()) {
-            return decryptEnvelope(wrappingKey)
-        }
+    open fun getOrCreatePassphrase(databaseExists: Boolean = false): ByteArray {
+        synchronized(PASSPHRASE_LOCK) {
+            val hasEnvelope = envelopeFile.baseFile.exists()
+            val existingKey = try {
+                getExistingWrappingKey()
+            } catch (error: Exception) {
+                if (hasEnvelope || databaseExists) {
+                    throw DatabaseKeyUnavailableException(
+                        "Could not read the database encryption key from Android Keystore",
+                        error,
+                    )
+                }
+                null
+            }
 
-        val passphrase = ByteArray(PASSPHRASE_BYTES).also(SecureRandom()::nextBytes)
-        writeEnvelope(wrappingKey, passphrase)
-        return passphrase
+            if (hasEnvelope) {
+                if (existingKey == null) {
+                    throw DatabaseKeyUnavailableException(
+                        "Database encryption key is missing from Android Keystore",
+                    )
+                }
+                return try {
+                    decryptEnvelope(existingKey)
+                } catch (error: DatabaseKeyUnavailableException) {
+                    throw error
+                } catch (error: Exception) {
+                    throw DatabaseKeyUnavailableException(
+                        "Could not decrypt the database key envelope",
+                        error,
+                    )
+                }
+            }
+
+            if (databaseExists) {
+                throw DatabaseKeyUnavailableException(
+                    "Encrypted database exists without its key envelope",
+                )
+            }
+
+            val wrappingKey = existingKey ?: generateWrappingKey()
+            val passphrase = ByteArray(PASSPHRASE_BYTES).also(SecureRandom()::nextBytes)
+            try {
+                writeEnvelope(wrappingKey, passphrase)
+            } catch (error: Throwable) {
+                passphrase.fill(0)
+                throw error
+            }
+            return passphrase
+        }
     }
 
     open fun deleteKeyMaterial() {
-        envelopeFile.delete()
-        val keyStore = loadKeyStore()
-        if (keyStore.containsAlias(KEYSTORE_ALIAS)) {
-            keyStore.deleteEntry(KEYSTORE_ALIAS)
+        synchronized(PASSPHRASE_LOCK) {
+            envelopeFile.delete()
+            val keyStore = loadKeyStore()
+            if (keyStore.containsAlias(KEYSTORE_ALIAS)) {
+                keyStore.deleteEntry(KEYSTORE_ALIAS)
+            }
         }
     }
 
-    private fun getOrCreateWrappingKey(): SecretKey {
+    private fun getExistingWrappingKey(): SecretKey? {
         val keyStore = loadKeyStore()
-        (keyStore.getEntry(KEYSTORE_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let {
-            return it.secretKey
-        }
+        return (keyStore.getEntry(KEYSTORE_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+    }
 
+    private fun generateWrappingKey(): SecretKey {
         val generator = KeyGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_AES,
             ANDROID_KEYSTORE,
@@ -100,6 +147,8 @@ open class DatabaseKeyManager(context: Context) {
         KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
 
     private companion object {
+        val PASSPHRASE_LOCK = Any()
+
         fun ensureNoBackupDirectory(context: Context): File =
             context.noBackupFilesDir.also { directory ->
                 check(directory.isDirectory || directory.mkdirs()) {

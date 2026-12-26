@@ -1,5 +1,5 @@
 - Nueva pantalla Inicio rápido para tu primera cuenta, categorías iniciales o restaurar copia.
-- Inicio, búsqueda de transacciones y desplazamiento de actividad más rápidos.
 - Diseño horizontal mejorado con barra lateral, ancho legible y diálogos desplazables.
-- Conservados cambios sin guardar, diálogos y desplazamiento al girar la pantalla.
-- Mejorados TalkBack, fuentes grandes, cambio de idioma, CSV de deudas y copias de seguridad.
+- Mayor seguridad: el bloqueo impide abrir la base de datos hasta desbloquear, biometría más segura y recuperación de claves.
+- Inicio, búsqueda y desplazamiento de actividad más rápidos.
+- Corregidos rotación, cambio de idioma, exportaciones CSV y copias de seguridad.

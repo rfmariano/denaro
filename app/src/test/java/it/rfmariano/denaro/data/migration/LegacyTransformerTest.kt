@@ -182,9 +182,12 @@ class LegacyTransformerTest {
         assertEquals(2, rulesByAccount.size)
         assertEquals(15L, rulesByAccount.getValue("yen").amountMinor)
         assertEquals(2_500L, rulesByAccount.getValue("dinar").amountMinor)
-        assertNull(result.transactions.single { it.id == "yen-sub-unit" }.recurringRuleId)
+        assertTrue(result.transactions.none { it.id == "yen-sub-unit" })
         assertEquals(
-            listOf("Recurring rule yen-sub-unit was disabled because its amount rounded to zero"),
+            listOf(
+                "Recurring rule yen-sub-unit was disabled because its amount rounded to zero",
+                "Transaction yen-sub-unit was skipped because its amount rounded to zero",
+            ),
             result.warnings,
         )
         assertEquals(85L, result.expectedBalances.getValue("yen"))
@@ -248,6 +251,92 @@ class LegacyTransformerTest {
         )
     }
 
+    @Test
+    fun skipsZeroAmountYenTransactionAndTransferWithWarningsAndConsistentBalances() {
+        val result = transformer.transform(
+            snapshot(
+                buckets = listOf(
+                    bucket("yen-a", openingBalance = 10_000, currency = "JPY"),
+                    bucket("yen-b", openingBalance = 5_000, currency = "JPY"),
+                ),
+                transactions = listOf(
+                    transaction("small-tx", "yen-a", amount = -50, date = 1_000),
+                    transaction("real-tx", "yen-a", amount = -200, date = 2_000),
+                    transaction("xfer-out", "yen-a", amount = -50, date = 5_000, description = "move"),
+                    transaction("xfer-in", "yen-b", amount = 50, date = 5_200, description = "move"),
+                ),
+            ),
+        )
+
+        assertEquals(listOf("real-tx"), result.transactions.map { it.id })
+        assertTrue(result.transfers.isEmpty())
+        assertEquals(98L, result.expectedBalances.getValue("yen-a"))
+        assertEquals(50L, result.expectedBalances.getValue("yen-b"))
+        assertEquals(
+            listOf(
+                "Transaction small-tx was skipped because its amount rounded to zero",
+                "Transfer xfer-out was skipped because its amount rounded to zero",
+            ),
+            result.warnings,
+        )
+    }
+
+    @Test
+    fun rejectsNonIsoThreeLetterCurrencyCode() {
+        val error = runCatching {
+            transformer.transform(
+                snapshot(
+                    buckets = listOf(bucket("fake", currency = "ZZZ")),
+                    transactions = emptyList(),
+                ),
+            )
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun clampsOutOfRangeDayOfMonthAndMonthWithWarnings() {
+        val startedAt = LocalDateTime.of(2024, 6, 15, 10, 0)
+            .toInstant(ZoneOffset.UTC)
+            .toEpochMilli()
+        val result = transformer.transform(
+            snapshot(
+                buckets = listOf(bucket("cash")),
+                transactions = listOf(
+                    transaction(
+                        id = "low-anchors",
+                        bucketId = "cash",
+                        amount = -100,
+                        date = startedAt,
+                        intervalValue = 1,
+                        intervalUnit = "years",
+                        dayOfMonth = 0,
+                        month = 0,
+                    ),
+                    transaction(
+                        id = "high-anchors",
+                        bucketId = "cash",
+                        amount = -100,
+                        date = startedAt + 1_000,
+                        intervalValue = 1,
+                        intervalUnit = "years",
+                        dayOfMonth = 40,
+                        month = 15,
+                    ),
+                ),
+            ),
+        )
+
+        val rules = result.recurringRules.sortedBy { it.startAt }
+        assertEquals(2, rules.size)
+        assertEquals(1, rules[0].anchorDay)
+        assertEquals(1, rules[0].anchorMonth)
+        assertEquals(31, rules[1].anchorDay)
+        assertEquals(12, rules[1].anchorMonth)
+        assertEquals(4, result.warnings.size)
+    }
+
     private fun snapshot(
         buckets: List<LegacyBucket>,
         transactions: List<LegacyTransaction>,
@@ -275,6 +364,7 @@ class LegacyTransformerTest {
         intervalValue: Int? = null,
         intervalUnit: String? = null,
         dayOfMonth: Int? = null,
+        month: Int? = null,
     ) = LegacyTransaction(
         id = id,
         bucketId = bucketId,
@@ -284,6 +374,6 @@ class LegacyTransformerTest {
         intervalValue = intervalValue,
         intervalUnit = intervalUnit,
         dayOfMonth = dayOfMonth,
-        month = null,
+        month = month,
     )
 }

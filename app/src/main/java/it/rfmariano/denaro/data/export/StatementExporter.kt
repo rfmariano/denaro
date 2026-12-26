@@ -4,6 +4,7 @@ import it.rfmariano.denaro.data.local.DebtDirection
 import it.rfmariano.denaro.data.local.DebtEntity
 import it.rfmariano.denaro.data.local.TransactionType
 import java.math.BigDecimal
+import java.math.BigInteger
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -63,6 +64,7 @@ class StatementExporter(
         }
         return rows.sortedWith(
             compareBy<StatementRow> { it.accountName.lowercase() }
+                .thenBy { it.accountId }
                 .thenBy { LocalDate.parse(it.localDate) }
                 .thenBy { it.occurredAt }
                 .thenBy { it.description },
@@ -81,11 +83,12 @@ class StatementExporter(
             return (fromDate == null || date >= fromDate) && (toDate == null || date <= toDate)
         }
 
-        val balances = snapshot.accounts.associate { it.id to it.openingBalanceMinor }
-            .toMutableMap()
+        val balances = snapshot.accounts.associate {
+            it.id to BigInteger.valueOf(it.openingBalanceMinor)
+        }.toMutableMap()
         val allBalanced = ArrayList<BalancedStatementRow>()
         for (row in rows(snapshot)) {
-            val next = (balances[row.accountId] ?: 0L) + row.deltaMinor
+            val next = (balances[row.accountId] ?: BigInteger.ZERO).add(row.deltaMinorExact)
             balances[row.accountId] = next
             allBalanced += BalancedStatementRow(row, next)
         }
@@ -96,8 +99,8 @@ class StatementExporter(
         val filtered = allBalanced.filter { balanced ->
             inRange(balanced.row) && (
                     !monetaryFilterApplies ||
-                            (hasCredit && balanced.row.creditMinor != null) ||
-                            (hasDebit && balanced.row.debitMinor != null)
+                            (hasCredit && balanced.row.creditMinorExact != null) ||
+                            (hasDebit && balanced.row.debitMinorExact != null)
                     )
         }
 
@@ -106,6 +109,7 @@ class StatementExporter(
             StatementLayout.CHRONOLOGICAL -> filtered.sortedWith(
                 compareBy<BalancedStatementRow> { it.row.occurredAt }
                     .thenBy { it.row.accountName.lowercase() }
+                    .thenBy { it.row.accountId }
                     .thenBy { it.row.description },
             )
         }
@@ -123,6 +127,7 @@ class StatementExporter(
         .filter { it.accountId == account.id }
         .map { transaction ->
             val isIncome = transaction.type == TransactionType.INCOME
+            val amountExact = BigInteger.valueOf(transaction.amountMinor)
             StatementRow(
                 accountId = account.id,
                 accountName = account.name,
@@ -133,7 +138,10 @@ class StatementExporter(
                 categoryName = transaction.categoryId?.let(snapshot.categoryNames::get),
                 creditMinor = if (isIncome) transaction.amountMinor else null,
                 debitMinor = if (isIncome) null else transaction.amountMinor,
-                deltaMinor = if (isIncome) transaction.amountMinor else -transaction.amountMinor,
+                deltaMinor = if (isIncome) transaction.amountMinor else safeNegate(transaction.amountMinor),
+                creditMinorExact = if (isIncome) amountExact else null,
+                debitMinorExact = if (isIncome) null else amountExact,
+                deltaMinorExact = if (isIncome) amountExact else amountExact.negate(),
             )
         }
 
@@ -149,6 +157,7 @@ class StatementExporter(
             } else {
                 snapshot.accountNames[transfer.fromAccountId].orEmpty()
             }
+            val amountExact = BigInteger.valueOf(transfer.amountMinor)
             StatementRow(
                 accountId = account.id,
                 accountName = account.name,
@@ -162,7 +171,10 @@ class StatementExporter(
                 categoryName = null,
                 creditMinor = if (outgoing) null else transfer.amountMinor,
                 debitMinor = if (outgoing) transfer.amountMinor else null,
-                deltaMinor = if (outgoing) -transfer.amountMinor else transfer.amountMinor,
+                deltaMinor = if (outgoing) safeNegate(transfer.amountMinor) else transfer.amountMinor,
+                creditMinorExact = if (outgoing) null else amountExact,
+                debitMinorExact = if (outgoing) amountExact else null,
+                deltaMinorExact = if (outgoing) amountExact.negate() else amountExact,
             )
         }
 
@@ -173,6 +185,7 @@ class StatementExporter(
         .filter { it.accountId == account.id }
         .map { adjustment ->
             val positive = adjustment.deltaMinor >= 0
+            val deltaExact = BigInteger.valueOf(adjustment.deltaMinor)
             StatementRow(
                 accountId = account.id,
                 accountName = account.name,
@@ -182,8 +195,11 @@ class StatementExporter(
                 description = labels.balanceAdjustment,
                 categoryName = null,
                 creditMinor = if (positive) adjustment.deltaMinor else null,
-                debitMinor = if (positive) null else -adjustment.deltaMinor,
+                debitMinor = if (positive) null else safeNegate(adjustment.deltaMinor),
                 deltaMinor = adjustment.deltaMinor,
+                creditMinorExact = if (positive) deltaExact else null,
+                debitMinorExact = if (positive) null else deltaExact.negate(),
+                deltaMinorExact = deltaExact,
             )
         }
 
@@ -196,6 +212,7 @@ class StatementExporter(
         .map { debt ->
             val name = counterpartyName(debt.counterpartyId)
             val borrowed = debt.direction == DebtDirection.BORROWED
+            val principalExact = BigInteger.valueOf(debt.principalMinor)
             StatementRow(
                 accountId = account.id,
                 accountName = account.name,
@@ -206,7 +223,10 @@ class StatementExporter(
                 categoryName = null,
                 creditMinor = if (borrowed) debt.principalMinor else null,
                 debitMinor = if (borrowed) null else debt.principalMinor,
-                deltaMinor = if (borrowed) debt.principalMinor else -debt.principalMinor,
+                deltaMinor = if (borrowed) debt.principalMinor else safeNegate(debt.principalMinor),
+                creditMinorExact = if (borrowed) principalExact else null,
+                debitMinorExact = if (borrowed) null else principalExact,
+                deltaMinorExact = if (borrowed) principalExact else principalExact.negate(),
             )
         }
 
@@ -221,6 +241,7 @@ class StatementExporter(
             val debt = debtsById[repayment.debtId] ?: return@mapNotNull null
             val name = counterpartyName(debt.counterpartyId)
             val borrowed = debt.direction == DebtDirection.BORROWED
+            val amountExact = BigInteger.valueOf(repayment.amountMinor)
             StatementRow(
                 accountId = account.id,
                 accountName = account.name,
@@ -231,7 +252,10 @@ class StatementExporter(
                 categoryName = null,
                 creditMinor = if (borrowed) null else repayment.amountMinor,
                 debitMinor = if (borrowed) repayment.amountMinor else null,
-                deltaMinor = if (borrowed) -repayment.amountMinor else repayment.amountMinor,
+                deltaMinor = if (borrowed) safeNegate(repayment.amountMinor) else repayment.amountMinor,
+                creditMinorExact = if (borrowed) null else amountExact,
+                debitMinorExact = if (borrowed) amountExact else null,
+                deltaMinorExact = if (borrowed) amountExact.negate() else amountExact,
             )
         }
 
@@ -273,12 +297,12 @@ class StatementExporter(
         StatementColumn.DESCRIPTION -> escapeText(balanced.row.description)
         StatementColumn.CATEGORY -> escapeText(balanced.row.categoryName.orEmpty())
         StatementColumn.CREDIT -> escape(
-            balanced.row.creditMinor?.let { formatAmount(it, balanced.row.fractionDigits) }
+            balanced.row.creditMinorExact?.let { formatAmount(it, balanced.row.fractionDigits) }
                 .orEmpty(),
         )
 
         StatementColumn.DEBIT -> escape(
-            balanced.row.debitMinor?.let { formatAmount(it, balanced.row.fractionDigits) }
+            balanced.row.debitMinorExact?.let { formatAmount(it, balanced.row.fractionDigits) }
                 .orEmpty(),
         )
 
@@ -290,8 +314,11 @@ class StatementExporter(
         )
     }
 
-    private fun formatAmount(amountMinor: Long, fractionDigits: Int): String =
-        BigDecimal.valueOf(amountMinor, fractionDigits).setScale(fractionDigits).toPlainString()
+    private fun formatAmount(amountMinor: BigInteger, fractionDigits: Int): String =
+        BigDecimal(amountMinor, fractionDigits).setScale(fractionDigits).toPlainString()
+
+    private fun safeNegate(value: Long): Long =
+        if (value == Long.MIN_VALUE) Long.MAX_VALUE else -value
 
     private fun escape(value: String): String =
         if (value.any { it == '"' || it == ',' || it == '\n' || it == '\r' }) {
@@ -300,11 +327,16 @@ class StatementExporter(
             value
         }
 
-    private fun escapeText(value: String): String =
-        escape(if (value.firstOrNull() in FORMULA_TRIGGERS) "'$value" else value)
+    private fun escapeText(value: String): String {
+        val triggersFormula = value.firstOrNull() in FORMULA_TRIGGERS ||
+            value.firstOrNull {
+                !it.isWhitespace() && it != '\u00A0' && it != '\uFEFF'
+            } in FORMULA_TRIGGERS
+        return escape(if (triggersFormula) "'$value" else value)
+    }
 
     private companion object {
         const val BOM = "\uFEFF"
-        val FORMULA_TRIGGERS = setOf('=', '+', '-', '@', '\t', '\r')
+        val FORMULA_TRIGGERS = setOf('=', '+', '-', '@', '\t', '\r', '\n')
     }
 }

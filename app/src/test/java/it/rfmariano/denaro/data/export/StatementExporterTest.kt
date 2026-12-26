@@ -380,6 +380,190 @@ class StatementExporterTest {
         assertEquals("400.00", lines[1][5])
     }
 
+    @Test
+    fun neutralizesFormulaTriggersWithLeadingNewlineWhitespaceNbspAndBom() {
+        val snapshot = StatementSnapshot(
+            accounts = listOf(account("checking", "Checking")),
+            accountNames = mapOf("checking" to "Checking"),
+            categoryNames = mapOf(
+                "catNbsp" to "\u00A0+SUM(1,2)",
+                "catBom" to "\uFEFF@SUM(1,2)",
+            ),
+            counterpartyNames = emptyMap(),
+            transactions = listOf(
+                transaction(
+                    "t1",
+                    "checking",
+                    TransactionType.EXPENSE,
+                    10_00L,
+                    1,
+                    "2025-01-01",
+                    "\nline",
+                    "catNbsp",
+                ),
+                transaction(
+                    "t2",
+                    "checking",
+                    TransactionType.EXPENSE,
+                    20_00L,
+                    2,
+                    "2025-01-02",
+                    "   =1+2",
+                    "catBom",
+                ),
+            ),
+            transfers = emptyList(),
+            balanceAdjustments = emptyList(),
+            debts = emptyList(),
+            debtRepayments = emptyList(),
+        )
+
+        val exported = exporter.export(
+            snapshot,
+            DEFAULT_STATEMENT_COLUMNS,
+            null,
+            null,
+            StatementLayout.GROUPED,
+        )
+
+        val body = exported.content.removePrefix("\uFEFF")
+        assertTrue(body.contains("\"'\nline\""))
+        assertTrue(body.contains("'   =1+2"))
+        assertTrue(body.contains("\"'\u00A0+SUM(1,2)\""))
+        assertTrue(body.contains("\"'\uFEFF@SUM(1,2)\""))
+    }
+
+    @Test
+    fun accumulatesRunningBalanceWithoutOverflowAndHandlesLongMinValueAdjustment() {
+        val overflowSnapshot = StatementSnapshot(
+            accounts = listOf(account("checking", "Checking", opening = Long.MAX_VALUE)),
+            accountNames = mapOf("checking" to "Checking"),
+            categoryNames = emptyMap(),
+            counterpartyNames = emptyMap(),
+            transactions = listOf(
+                transaction(
+                    "t1",
+                    "checking",
+                    TransactionType.INCOME,
+                    100_00L,
+                    1,
+                    "2025-01-01",
+                    "Large balance income",
+                ),
+            ),
+            transfers = emptyList(),
+            balanceAdjustments = emptyList(),
+            debts = emptyList(),
+            debtRepayments = emptyList(),
+        )
+
+        val overflowExported = exporter.export(
+            overflowSnapshot,
+            DEFAULT_STATEMENT_COLUMNS,
+            null,
+            null,
+            StatementLayout.GROUPED,
+        )
+        val overflowLines = csvLines(overflowExported.content)
+        assertEquals(2, overflowLines.size)
+        assertEquals("92233720368547858.07", overflowLines[1][5])
+
+        val minValueSnapshot = StatementSnapshot(
+            accounts = listOf(account("checking", "Checking", opening = 0L)),
+            accountNames = mapOf("checking" to "Checking"),
+            categoryNames = emptyMap(),
+            counterpartyNames = emptyMap(),
+            transactions = emptyList(),
+            transfers = emptyList(),
+            balanceAdjustments = listOf(
+                adjustment("a1", "checking", Long.MIN_VALUE, 1, "2025-01-01"),
+            ),
+            debts = emptyList(),
+            debtRepayments = emptyList(),
+        )
+
+        val minValueExported = exporter.export(
+            minValueSnapshot,
+            DEFAULT_STATEMENT_COLUMNS,
+            null,
+            null,
+            StatementLayout.GROUPED,
+        )
+        val minValueLines = csvLines(minValueExported.content)
+        assertEquals(2, minValueLines.size)
+        assertEquals("", minValueLines[1][3])
+        assertEquals("92233720368547758.08", minValueLines[1][4])
+        assertEquals("-92233720368547758.08", minValueLines[1][5])
+    }
+
+    @Test
+    fun keepsIdenticallyNamedAccountsGroupedViaAccountIdTiebreaker() {
+        val snapshot = StatementSnapshot(
+            accounts = listOf(
+                account("acc-a", "Checking", opening = 100_00L),
+                account("acc-b", "Checking", opening = 200_00L),
+            ),
+            accountNames = mapOf("acc-a" to "Checking", "acc-b" to "Checking"),
+            categoryNames = emptyMap(),
+            counterpartyNames = emptyMap(),
+            transactions = listOf(
+                transaction(
+                    "t1",
+                    "acc-a",
+                    TransactionType.INCOME,
+                    10_00L,
+                    1,
+                    "2025-01-01",
+                    "A first",
+                ),
+                transaction(
+                    "t2",
+                    "acc-b",
+                    TransactionType.INCOME,
+                    20_00L,
+                    5,
+                    "2025-01-05",
+                    "B middle",
+                ),
+                transaction(
+                    "t3",
+                    "acc-a",
+                    TransactionType.INCOME,
+                    30_00L,
+                    10,
+                    "2025-01-10",
+                    "A last",
+                ),
+            ),
+            transfers = emptyList(),
+            balanceAdjustments = emptyList(),
+            debts = emptyList(),
+            debtRepayments = emptyList(),
+        )
+
+        val rows = exporter.rows(snapshot)
+        assertEquals(
+            listOf("acc-a" to "A first", "acc-a" to "A last", "acc-b" to "B middle"),
+            rows.map { it.accountId to it.description },
+        )
+
+        val exported = exporter.export(
+            snapshot,
+            setOf(
+                StatementColumn.ACCOUNT,
+                StatementColumn.DATE,
+                StatementColumn.DESCRIPTION,
+                StatementColumn.BALANCE,
+            ),
+            null,
+            null,
+            StatementLayout.GROUPED,
+        )
+        val lines = csvLines(exported.content).drop(1)
+        assertEquals(listOf("A first", "A last", "B middle"), lines.map { it[2] })
+        assertEquals(listOf("110.00", "140.00", "220.00"), lines.map { it[3] })
+    }
+
     private fun sampleSnapshot() = StatementSnapshot(
         accounts = listOf(account("checking", "Checking", opening = 1000_00L)),
         accountNames = mapOf("checking" to "Checking", "savings" to "savings"),

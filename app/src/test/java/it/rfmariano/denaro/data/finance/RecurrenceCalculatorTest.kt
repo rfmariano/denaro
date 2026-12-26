@@ -4,8 +4,10 @@ import it.rfmariano.denaro.data.local.RecurrenceFrequency
 import it.rfmariano.denaro.data.local.RecurringRuleEntity
 import it.rfmariano.denaro.data.local.TransactionType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 
 class RecurrenceCalculatorTest {
@@ -45,10 +47,73 @@ class RecurrenceCalculatorTest {
         assertEquals(29, next.dayOfMonth)
     }
 
+    @Test
+    fun yearlyRuleRejectsIntMaxValueAndAboveMaxInterval() {
+        val start = ZonedDateTime.of(2024, 1, 15, 9, 0, 0, 0, ZoneOffset.UTC)
+            .toInstant()
+            .toEpochMilli()
+        val intMaxRule = rule(
+            frequency = RecurrenceFrequency.YEARLY,
+            timezoneId = "UTC",
+            intervalCount = Int.MAX_VALUE,
+            anchorDay = 15,
+            anchorMonth = 1,
+        )
+        val aboveCapRule = rule(
+            frequency = RecurrenceFrequency.YEARLY,
+            timezoneId = "UTC",
+            intervalCount = RecurrenceCalculator.MAX_INTERVAL_COUNT + 1,
+            anchorDay = 15,
+            anchorMonth = 1,
+        )
+
+        assertTrue(
+            runCatching { RecurrenceCalculator.nextOccurrence(intMaxRule, start) }
+                .exceptionOrNull() is IllegalArgumentException,
+        )
+        assertTrue(
+            runCatching { RecurrenceCalculator.nextOccurrence(aboveCapRule, start) }
+                .exceptionOrNull() is IllegalArgumentException,
+        )
+    }
+
+    @Test
+    fun maxIntervalBoundarySucceedsWithinMaxYearAndRejectsYearOverflow() {
+        val start = ZonedDateTime.of(2024, 1, 15, 9, 0, 0, 0, ZoneOffset.UTC)
+        val dailyAtMaxInterval = rule(
+            frequency = RecurrenceFrequency.DAILY,
+            timezoneId = "UTC",
+            intervalCount = RecurrenceCalculator.MAX_INTERVAL_COUNT,
+        )
+        val dailyNext = RecurrenceCalculator.nextOccurrence(
+            dailyAtMaxInterval,
+            start.toInstant().toEpochMilli(),
+        ).atZone(ZoneOffset.UTC)
+        assertEquals(start.plusDays(RecurrenceCalculator.MAX_INTERVAL_COUNT.toLong()), dailyNext)
+
+        val yearlyOverflowRule = rule(
+            frequency = RecurrenceFrequency.YEARLY,
+            timezoneId = "UTC",
+            intervalCount = RecurrenceCalculator.MAX_INTERVAL_COUNT,
+            anchorDay = 15,
+            anchorMonth = 1,
+        )
+        assertTrue(
+            runCatching {
+                RecurrenceCalculator.nextOccurrence(
+                    yearlyOverflowRule,
+                    start.toInstant().toEpochMilli(),
+                )
+            }.exceptionOrNull() is IllegalArgumentException,
+        )
+    }
+
     private fun rule(
         frequency: RecurrenceFrequency,
         timezoneId: String,
+        intervalCount: Int = 1,
         anchorDay: Int? = null,
+        anchorMonth: Int? = null,
     ) = RecurringRuleEntity(
         id = "rule",
         accountId = "account",
@@ -56,10 +121,10 @@ class RecurrenceCalculatorTest {
         transactionType = TransactionType.EXPENSE,
         description = null,
         frequency = frequency,
-        intervalCount = 1,
+        intervalCount = intervalCount,
         timezoneId = timezoneId,
         anchorDay = anchorDay,
-        anchorMonth = null,
+        anchorMonth = anchorMonth,
         startAt = 0,
         lastGeneratedAt = null,
         nextOccurrenceAt = 0,

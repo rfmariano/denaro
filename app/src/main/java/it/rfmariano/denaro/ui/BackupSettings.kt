@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -570,20 +571,32 @@ internal fun PasswordDialog(
 ) {
     val passwordState = remember { TextFieldState() }
     val confirmationState = remember { TextFieldState() }
-    val currentPassword = passwordState.text.toString()
-    val currentConfirmation = confirmationState.text.toString()
-    val hasPassword = currentPassword.isNotEmpty()
-    val matches = !showConfirmation || currentPassword == currentConfirmation
+    val passwordText: CharSequence = passwordState.text
+    val confirmationText: CharSequence = confirmationState.text
+    val hasPassword = passwordText.isNotEmpty()
+    val hasConfirmation = confirmationText.isNotEmpty()
+    val matches = !showConfirmation || charSequenceEquals(passwordText, confirmationText)
     val canConfirm = hasPassword && matches
     val passwordFocusRequester = remember { FocusRequester() }
     val confirmationFocusRequester = remember { FocusRequester() }
 
     fun submit() {
-        if (canConfirm) onConfirm(currentPassword.toCharArray())
+        if (!canConfirm) return
+        val text = passwordState.text
+        val passwordChars = CharArray(text.length) { text[it] }
+        passwordState.clearText()
+        confirmationState.clearText()
+        onConfirm(passwordChars)
+    }
+
+    fun dismiss() {
+        passwordState.clearText()
+        confirmationState.clearText()
+        onDismiss()
     }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = ::dismiss,
         title = { Text(title) },
         text = {
             LaunchedEffect(Unit) {
@@ -592,7 +605,14 @@ internal fun PasswordDialog(
             LaunchedEffect(passwordState, confirmationState) {
                 var initialValue = true
                 snapshotFlow {
-                    passwordState.text.toString() to confirmationState.text.toString()
+                    val password = passwordState.text
+                    val confirmation = confirmationState.text
+                    PasswordInputFingerprint(
+                        passwordLength = password.length,
+                        passwordHash = charSequenceHash(password),
+                        confirmationLength = confirmation.length,
+                        confirmationHash = charSequenceHash(confirmation),
+                    )
                 }.collect {
                     if (initialValue) initialValue = false else onInputChanged()
                 }
@@ -632,7 +652,7 @@ internal fun PasswordDialog(
                             imeAction = ImeAction.Done,
                         ),
                         onKeyboardAction = { submit() },
-                        isError = currentConfirmation.isNotEmpty() && !matches,
+                        isError = hasConfirmation && !matches,
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(confirmationFocusRequester)
@@ -651,7 +671,7 @@ internal fun PasswordDialog(
                         ),
                     )
                 }
-                if (showConfirmation && currentConfirmation.isNotEmpty() && !matches) {
+                if (showConfirmation && hasConfirmation && !matches) {
                     Text(
                         text = stringResource(R.string.passwords_do_not_match),
                         color = MaterialTheme.colorScheme.error,
@@ -665,9 +685,33 @@ internal fun PasswordDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = ::dismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
+}
+
+private data class PasswordInputFingerprint(
+    val passwordLength: Int,
+    val passwordHash: Long,
+    val confirmationLength: Int,
+    val confirmationHash: Long,
+)
+
+private fun charSequenceEquals(a: CharSequence, b: CharSequence): Boolean {
+    if (a.length != b.length) return false
+    for (index in 0 until a.length) {
+        if (a[index] != b[index]) return false
+    }
+    return true
+}
+
+private fun charSequenceHash(value: CharSequence): Long {
+    var hash = -3750763034362895579L
+    for (index in 0 until value.length) {
+        hash = hash xor value[index].code.toLong()
+        hash *= 1099511628211L
+    }
+    return hash
 }
 
 private fun defaultBackupName(): String =

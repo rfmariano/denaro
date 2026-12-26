@@ -24,19 +24,23 @@ class LegacyDatabaseReader(
         }
 
         SqlCipherLoader.load()
-        val database = SQLiteDatabase.openDatabase(
-            databaseFile.absolutePath,
-            keyReader.readDatabasePassphrase(),
-            null,
-            SQLiteDatabase.OPEN_READONLY,
-            null,
-        )
-        return database.use {
-            it.rawQuery("SELECT count(*) FROM sqlite_master", null).use(Cursor::moveToFirst)
-            LegacySnapshot(
-                buckets = readBuckets(it),
-                transactions = readTransactions(it),
-            )
+        val passphrase = keyReader.readDatabasePassphrase()
+        return try {
+            SQLiteDatabase.openDatabase(
+                databaseFile.absolutePath,
+                passphrase,
+                null,
+                SQLiteDatabase.OPEN_READONLY,
+                null,
+            ).use {
+                it.rawQuery("SELECT count(*) FROM sqlite_master", null).use(Cursor::moveToFirst)
+                LegacySnapshot(
+                    buckets = readBuckets(it),
+                    transactions = readTransactions(it),
+                )
+            }
+        } finally {
+            passphrase.fill(0)
         }
     }
 
@@ -137,8 +141,11 @@ class LegacyDatabaseReader(
         return if (isNull(index)) null else getString(index)
     }
 
-    private fun Cursor.requiredLong(column: String): Long =
-        getLong(getColumnIndexOrThrow(column))
+    private fun Cursor.requiredLong(column: String): Long {
+        val index = getColumnIndexOrThrow(column)
+        if (isNull(index)) throw LegacyMigrationException("$column is null")
+        return getLong(index)
+    }
 
     private fun Cursor.optionalInt(column: String): Int? {
         val index = getColumnIndexOrThrow(column)

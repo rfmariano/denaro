@@ -17,7 +17,8 @@ class EncryptedDatabaseTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val keyManager = object : DatabaseKeyManager(context) {
             private val passphrase = ByteArray(32) { it.toByte() }
-            override fun getOrCreatePassphrase(): ByteArray = passphrase.copyOf()
+            override fun getOrCreatePassphrase(databaseExists: Boolean): ByteArray =
+                passphrase.copyOf()
             override fun deleteKeyMaterial() = Unit
         }
         val factory = EncryptedDatabaseFactory(

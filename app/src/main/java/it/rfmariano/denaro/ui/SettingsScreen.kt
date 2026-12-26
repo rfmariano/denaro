@@ -303,8 +303,16 @@ fun SettingsScreen(
                 SwitchSettingsItem(
                     icon = R.drawable.ms_shield,
                     title = stringResource(R.string.screen_security),
-                    value = stringResource(R.string.screen_security_description),
-                    checked = securityPreferences.screenSecurityEnabled,
+                    value = stringResource(
+                        if (securityPreferences.appLockEnabled) {
+                            R.string.screen_security_required_by_app_lock
+                        } else {
+                            R.string.screen_security_description
+                        },
+                    ),
+                    checked = securityPreferences.screenSecurityEnabled ||
+                        securityPreferences.appLockEnabled,
+                    enabled = !securityPreferences.appLockEnabled,
                     shapes = ListItemDefaults.segmentedShapes(1, 3),
                     onCheckedChange = securityPreferencesRepository::setScreenSecurityEnabled,
                 )
