@@ -78,6 +78,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import it.rfmariano.denaro.R
 import it.rfmariano.denaro.data.finance.AccountSummary
 import it.rfmariano.denaro.data.finance.ActivityItem
@@ -1582,7 +1583,7 @@ fun ActivityRouteContent(
                             },
                             label = { Text(stringResource(R.string.all)) },
                         )
-                        ActivityKind.entries.filterNot { it == ActivityKind.DEBT }.forEach { kind ->
+                        ActivityKind.entries.forEach { kind ->
                             FilterChip(
                                 selected = selectedKind == kind,
                                 onClick = {
@@ -1602,7 +1603,6 @@ fun ActivityRouteContent(
                                                 ActivityKind.EXPENSE -> R.string.expense
                                                 ActivityKind.TRANSFER -> R.string.transfer
                                                 ActivityKind.ADJUSTMENT -> R.string.balance_adjustments
-                                                ActivityKind.DEBT -> R.string.debts_and_credits
                                             },
                                         ),
                                     )
@@ -1734,12 +1734,12 @@ private fun ActivityList(
             else -> {
                 items(
                     count = activity.itemCount,
-                    key = { index -> activity[index]?.id ?: index },
+                    key = activity.itemKey { it.id },
                 ) { index ->
                     activity[index]?.let { item ->
-                        val prevDate = if (index > 0) activity[index - 1]?.localDate else null
+                        val prevDate = if (index > 0) activity.peek(index - 1)?.localDate else null
                         val nextDate =
-                            if (index + 1 < activity.itemCount) activity[index + 1]?.localDate else null
+                            if (index + 1 < activity.itemCount) activity.peek(index + 1)?.localDate else null
                         val isFirstInGroup = prevDate != item.localDate
                         val isLastInGroup = nextDate != item.localDate
 

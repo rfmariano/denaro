@@ -40,9 +40,6 @@ interface AccountDao {
     fun observeByIdWithBalance(id: String): Flow<AccountWithBalance?>
 
     @Query("SELECT * FROM accounts WHERE id = :id")
-    fun observeById(id: String): Flow<AccountEntity?>
-
-    @Query("SELECT * FROM accounts WHERE id = :id")
     suspend fun getById(id: String): AccountEntity?
 
     @Query("SELECT * FROM accounts ORDER BY created_at, id")
@@ -542,15 +539,26 @@ data class TransferPairUsage(
 @Dao
 interface AccountBalanceDao {
     @Query("SELECT * FROM account_balances ORDER BY account_id")
-    fun observeAll(): Flow<List<AccountBalance>>
-
-    @Query("SELECT * FROM account_balances WHERE account_id = :accountId")
-    fun observeByAccount(accountId: String): Flow<AccountBalance?>
-
-    @Query("SELECT * FROM account_balances ORDER BY account_id")
     suspend fun getAll(): List<AccountBalance>
 
-    @Query("SELECT * FROM account_balances WHERE account_id = :accountId")
+    @Query(
+        """
+        SELECT accounts.id AS account_id,
+               accounts.currency AS currency,
+               accounts.fraction_digits AS fraction_digits,
+               accounts.opening_balance_minor
+               + COALESCE((SELECT SUM(CASE type WHEN 'INCOME' THEN amount_minor ELSE -amount_minor END) FROM transactions WHERE account_id = accounts.id), 0)
+               + COALESCE((SELECT SUM(delta_minor) FROM balance_adjustments WHERE account_id = accounts.id), 0)
+               + COALESCE((SELECT SUM(-amount_minor) FROM transfers WHERE from_account_id = accounts.id), 0)
+               + COALESCE((SELECT SUM(amount_minor) FROM transfers WHERE to_account_id = accounts.id), 0)
+               + COALESCE((SELECT SUM(CASE direction WHEN 'BORROWED' THEN principal_minor ELSE -principal_minor END) FROM debts WHERE account_id = accounts.id), 0)
+               + COALESCE((SELECT SUM(CASE debts.direction WHEN 'BORROWED' THEN -debt_repayments.amount_minor ELSE debt_repayments.amount_minor END)
+                           FROM debt_repayments JOIN debts ON debts.id = debt_repayments.debt_id
+                           WHERE debt_repayments.account_id = accounts.id), 0) AS balance_minor
+        FROM accounts
+        WHERE accounts.id = :accountId
+        """,
+    )
     suspend fun getByAccount(accountId: String): AccountBalance?
 }
 
@@ -575,10 +583,6 @@ data class ActivityRecord(
     val categoryName: String?,
     val categoryIconName: String?,
     val categoryColorIndex: Int?,
-    val debtId: String?,
-    val debtDirection: String?,
-    val debtMovement: String?,
-    val externalCounterpartyName: String?,
     val balanceBeforeMinor: Long?,
     val balanceAfterMinor: Long?,
 )
@@ -605,10 +609,6 @@ private const val ACTIVITY_UNION_QUERY = """
                categories.name AS categoryName,
                categories.icon_name AS categoryIconName,
                categories.color_index AS categoryColorIndex,
-               NULL AS debtId,
-               NULL AS debtDirection,
-               NULL AS debtMovement,
-               NULL AS externalCounterpartyName,
                NULL AS balanceBeforeMinor,
                NULL AS balanceAfterMinor
         FROM transactions
@@ -636,10 +636,6 @@ private const val ACTIVITY_UNION_QUERY = """
                NULL AS categoryName,
                NULL AS categoryIconName,
                NULL AS categoryColorIndex,
-               NULL AS debtId,
-               NULL AS debtDirection,
-               NULL AS debtMovement,
-               NULL AS externalCounterpartyName,
                NULL AS balanceBeforeMinor,
                NULL AS balanceAfterMinor
         FROM transfers
@@ -666,10 +662,6 @@ private const val ACTIVITY_UNION_QUERY = """
                NULL AS categoryName,
                NULL AS categoryIconName,
                NULL AS categoryColorIndex,
-               NULL AS debtId,
-               NULL AS debtDirection,
-               NULL AS debtMovement,
-               NULL AS externalCounterpartyName,
                balance_adjustments.balance_before_minor AS balanceBeforeMinor,
                balance_adjustments.balance_after_minor AS balanceAfterMinor
         FROM balance_adjustments
@@ -692,14 +684,90 @@ data class DashboardAggregateRecord(
 @Dao
 interface ActivityDao {
     @Query(
-        ACTIVITY_UNION_QUERY +
-                """
+        """
+        SELECT * FROM (
+            SELECT transactions.id AS id,
+                   transactions.type AS kind,
+                   transactions.account_id AS accountId,
+                   NULL AS counterpartyAccountId,
+                   accounts.name AS accountName,
+                   NULL AS counterpartyAccountName,
+                   accounts.currency AS currency,
+                   accounts.fraction_digits AS fractionDigits,
+                   transactions.amount_minor AS amountMinor,
+                   transactions.type AS transactionType,
+                   transactions.occurred_at AS occurredAt,
+                   transactions.local_date AS localDate,
+                   transactions.description AS description,
+                   transactions.recurring_rule_id AS recurringRuleId,
+                   transactions.category_id AS categoryId,
+                   categories.parent_id AS categoryParentId,
+                   parent_categories.name AS categoryParentName,
+                   categories.name AS categoryName,
+                   categories.icon_name AS categoryIconName,
+                   categories.color_index AS categoryColorIndex,
+                   NULL AS balanceBeforeMinor,
+                   NULL AS balanceAfterMinor
+            FROM transactions
+            JOIN accounts ON accounts.id = transactions.account_id
+            LEFT JOIN categories ON categories.id = transactions.category_id
+            LEFT JOIN categories AS parent_categories ON parent_categories.id = categories.parent_id
+            WHERE (:accountId IS NULL OR transactions.account_id = :accountId)
+            UNION ALL
+            SELECT transfers.id AS id,
+                   'TRANSFER' AS kind,
+                   transfers.from_account_id AS accountId,
+                   transfers.to_account_id AS counterpartyAccountId,
+                   source.name AS accountName,
+                   target.name AS counterpartyAccountName,
+                   source.currency AS currency,
+                   source.fraction_digits AS fractionDigits,
+                   transfers.amount_minor AS amountMinor,
+                   NULL AS transactionType,
+                   transfers.occurred_at AS occurredAt,
+                   transfers.local_date AS localDate,
+                   transfers.description AS description,
+                   NULL AS recurringRuleId,
+                   NULL AS categoryId,
+                   NULL AS categoryParentId,
+                   NULL AS categoryParentName,
+                   NULL AS categoryName,
+                   NULL AS categoryIconName,
+                   NULL AS categoryColorIndex,
+                   NULL AS balanceBeforeMinor,
+                   NULL AS balanceAfterMinor
+            FROM transfers
+            JOIN accounts AS source ON source.id = transfers.from_account_id
+            JOIN accounts AS target ON target.id = transfers.to_account_id
+            WHERE (:accountId IS NULL OR transfers.from_account_id = :accountId OR transfers.to_account_id = :accountId)
+            UNION ALL
+            SELECT balance_adjustments.id AS id,
+                   'ADJUSTMENT' AS kind,
+                   balance_adjustments.account_id AS accountId,
+                   NULL AS counterpartyAccountId,
+                   accounts.name AS accountName,
+                   NULL AS counterpartyAccountName,
+                   accounts.currency AS currency,
+                   accounts.fraction_digits AS fractionDigits,
+                   balance_adjustments.delta_minor AS amountMinor,
+                   NULL AS transactionType,
+                   balance_adjustments.occurred_at AS occurredAt,
+                   balance_adjustments.local_date AS localDate,
+                   NULL AS description,
+                   NULL AS recurringRuleId,
+                   NULL AS categoryId,
+                   NULL AS categoryParentId,
+                   NULL AS categoryParentName,
+                   NULL AS categoryName,
+                   NULL AS categoryIconName,
+                   NULL AS categoryColorIndex,
+                   balance_adjustments.balance_before_minor AS balanceBeforeMinor,
+                   balance_adjustments.balance_after_minor AS balanceAfterMinor
+            FROM balance_adjustments
+            JOIN accounts ON accounts.id = balance_adjustments.account_id
+            WHERE (:accountId IS NULL OR balance_adjustments.account_id = :accountId)
+        )
         WHERE (:kind IS NULL OR kind = :kind)
-          AND (
-              :accountId IS NULL OR
-              accountId = :accountId OR
-              counterpartyAccountId = :accountId
-          )
           AND (:currency IS NULL OR currency = :currency)
           AND (:fromDate IS NULL OR localDate >= :fromDate)
           AND (:toDate IS NULL OR localDate < :toDate)
@@ -795,16 +863,39 @@ interface ActivityDao {
     @Query(
         """
         SELECT
-            (SELECT COUNT(*) FROM transactions WHERE type = 'INCOME' AND recurring_rule_id IS NULL AND created_at >= :sinceMillis) AS recentIncomeCount,
-            (SELECT COUNT(*) FROM transactions WHERE type = 'EXPENSE' AND recurring_rule_id IS NULL AND created_at >= :sinceMillis) AS recentExpenseCount,
-            (SELECT COUNT(*) FROM transfers WHERE created_at >= :sinceMillis) AS recentTransferCount,
-            (SELECT COUNT(*) FROM debts WHERE direction = 'BORROWED' AND created_at >= :sinceMillis) AS recentBorrowCount,
-            (SELECT COUNT(*) FROM debts WHERE direction = 'LENT' AND created_at >= :sinceMillis) AS recentLendCount,
-            (SELECT COUNT(*) FROM transactions WHERE type = 'INCOME' AND recurring_rule_id IS NULL) AS totalIncomeCount,
-            (SELECT COUNT(*) FROM transactions WHERE type = 'EXPENSE' AND recurring_rule_id IS NULL) AS totalExpenseCount,
-            (SELECT COUNT(*) FROM transfers) AS totalTransferCount,
-            (SELECT COUNT(*) FROM debts WHERE direction = 'BORROWED') AS totalBorrowCount,
-            (SELECT COUNT(*) FROM debts WHERE direction = 'LENT') AS totalLendCount
+            t.recentIncomeCount,
+            t.recentExpenseCount,
+            tr.recentTransferCount,
+            d.recentBorrowCount,
+            d.recentLendCount,
+            t.totalIncomeCount,
+            t.totalExpenseCount,
+            tr.totalTransferCount,
+            d.totalBorrowCount,
+            d.totalLendCount
+        FROM (
+            SELECT
+                COALESCE(SUM(CASE WHEN type = 'INCOME' AND created_at >= :sinceMillis THEN 1 ELSE 0 END), 0) AS recentIncomeCount,
+                COALESCE(SUM(CASE WHEN type = 'EXPENSE' AND created_at >= :sinceMillis THEN 1 ELSE 0 END), 0) AS recentExpenseCount,
+                COALESCE(SUM(CASE WHEN type = 'INCOME' THEN 1 ELSE 0 END), 0) AS totalIncomeCount,
+                COALESCE(SUM(CASE WHEN type = 'EXPENSE' THEN 1 ELSE 0 END), 0) AS totalExpenseCount
+            FROM transactions
+            WHERE recurring_rule_id IS NULL
+        ) AS t
+        CROSS JOIN (
+            SELECT
+                COALESCE(SUM(CASE WHEN created_at >= :sinceMillis THEN 1 ELSE 0 END), 0) AS recentTransferCount,
+                COUNT(*) AS totalTransferCount
+            FROM transfers
+        ) AS tr
+        CROSS JOIN (
+            SELECT
+                COALESCE(SUM(CASE WHEN direction = 'BORROWED' AND created_at >= :sinceMillis THEN 1 ELSE 0 END), 0) AS recentBorrowCount,
+                COALESCE(SUM(CASE WHEN direction = 'LENT' AND created_at >= :sinceMillis THEN 1 ELSE 0 END), 0) AS recentLendCount,
+                COALESCE(SUM(CASE WHEN direction = 'BORROWED' THEN 1 ELSE 0 END), 0) AS totalBorrowCount,
+                COALESCE(SUM(CASE WHEN direction = 'LENT' THEN 1 ELSE 0 END), 0) AS totalLendCount
+            FROM debts
+        ) AS d
         """,
     )
     fun observeQuickEntryActionUsage(sinceMillis: Long): Flow<QuickEntryActionUsageRecord>

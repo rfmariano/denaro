@@ -13,8 +13,6 @@ import androidx.compose.ui.graphics.Color
  * scheme (material-color-utilities, 2021 spec). Semantic positive and warning
  * roles are harmonized toward the seed so they sit naturally next to the brand.
  */
-const val DenaroSeedArgb: Long = 0xFF006C4C
-
 internal val LightColorScheme = lightColorScheme(
     primary = Color(0xFF1F6A4E),
     onPrimary = Color(0xFFFFFFFF),
@@ -140,50 +138,27 @@ internal val AmoledDarkColorScheme = DarkColorScheme.toAmoledBlack()
 @Immutable
 data class DenaroExtendedColors(
     val positive: Color,
-    val onPositive: Color,
     val positiveContainer: Color,
     val onPositiveContainer: Color,
     val warning: Color,
-    val onWarning: Color,
     val warningContainer: Color,
     val onWarningContainer: Color,
 )
 
 internal val LightExtendedColors = DenaroExtendedColors(
     positive = Color(0xFF006D43),
-    onPositive = Color(0xFFFFFFFF),
     positiveContainer = Color(0xFF96F6BE),
     onPositiveContainer = Color(0xFF002111),
     warning = Color(0xFF686005),
-    onWarning = Color(0xFFFFFFFF),
     warningContainer = Color(0xFFF0E582),
     onWarningContainer = Color(0xFF1F1C00),
 )
 
 internal val DarkExtendedColors = DenaroExtendedColors(
     positive = Color(0xFF7ADAA3),
-    onPositive = Color(0xFF00391F),
     positiveContainer = Color(0xFF005231),
     onPositiveContainer = Color(0xFF96F6BE),
     warning = Color(0xFFD4C969),
-    onWarning = Color(0xFF363100),
     warningContainer = Color(0xFF4E4800),
     onWarningContainer = Color(0xFFF0E582),
 )
-
-// Legacy aliases kept for the Glance widget, mapped onto the new palette.
-val DenaroGreen = LightColorScheme.primary
-val DenaroGreenDark = DarkColorScheme.primary
-val DenaroNeutral = LightColorScheme.secondary
-val DenaroNeutralDark = DarkColorScheme.secondary
-val DenaroAmber = LightExtendedColors.warning
-val DenaroAmberDark = DarkExtendedColors.warning
-val DenaroBackground = LightColorScheme.surfaceContainerLow
-val DenaroBackgroundDark = DarkColorScheme.surfaceContainerLow
-val DenaroSurfaceDark = DarkColorScheme.surfaceContainer
-val DenaroActionSurfaceLight = LightColorScheme.primaryContainer
-val DenaroActionSurfaceDark = DarkColorScheme.primaryContainer
-val DenaroOnSurfaceLight = LightColorScheme.onSurface
-val DenaroOnSurfaceDark = DarkColorScheme.onSurface
-val Positive = LightExtendedColors.positive
-val PositiveDark = DarkExtendedColors.positive

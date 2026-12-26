@@ -9,10 +9,7 @@ enum class ActivityKind {
     EXPENSE,
     TRANSFER,
     ADJUSTMENT,
-    DEBT,
 }
-
-enum class DebtMovementKind { OPENING, REPAYMENT }
 
 const val UNCATEGORIZED_CATEGORY_FILTER = "__uncategorized__"
 
@@ -48,10 +45,6 @@ data class ActivityItem(
     val categoryName: String? = null,
     val categoryIconName: String? = null,
     val categoryColorIndex: Int? = null,
-    val debtId: String? = null,
-    val debtDirection: DebtDirection? = null,
-    val debtMovement: DebtMovementKind? = null,
-    val externalCounterpartyName: String? = null,
     val balanceBeforeMinor: Long? = null,
     val balanceAfterMinor: Long? = null,
     val fractionDigits: Int = 2,

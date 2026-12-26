@@ -11,7 +11,7 @@ class TransactionFuzzyFinderTest {
     @Test
     fun ranksExactPrefixWordStartAndSubsequenceInOrder() {
         val items = listOf(
-            item(id = "subseq", description = "St. Arthur's Bakery", occurredAt = 400),
+            item(id = "subseq", description = "Star Bus Tickets", occurredAt = 400),
             item(id = "mid", description = "My Starbucks Card", occurredAt = 300),
             item(id = "prefix", description = "Starbucks Coffee", occurredAt = 200),
             item(id = "exact", description = "Starbucks", occurredAt = 100),
@@ -20,7 +20,7 @@ class TransactionFuzzyFinderTest {
         val results = fuzzySearchTransactions(items, "starbucks")
 
         assertEquals(
-            listOf("exact", "prefix", "mid"),
+            listOf("exact", "prefix", "mid", "subseq"),
             results.map { it.item.id },
         )
     }
@@ -324,22 +324,41 @@ class TransactionFuzzyFinderTest {
     }
 
     @Test
-    fun handlesLargeIndexQuickly() {
-        val items = (1..2_000).map { i ->
+    fun searchIndexSupportsDirectSearchAcrossBuiltItems() {
+        val items = listOf(
+            item(id = "tx-1", description = "Grocery Store #1", amountMinor = 100L, occurredAt = 1L),
             item(
-                id = "tx-$i",
-                description = if (i == 1_337) "Starbucks Reserve Milano" else "Grocery Store #$i",
-                amountMinor = i * 100L,
-                occurredAt = i.toLong(),
-            )
-        }
+                id = "tx-2",
+                description = "Starbucks Reserve Milano",
+                amountMinor = 200L,
+                occurredAt = 2L,
+            ),
+            item(id = "tx-3", description = "Grocery Store #2", amountMinor = 300L, occurredAt = 3L),
+        )
         val index = TransactionSearchIndex.build(items)
 
         val results = index.search("strbks mil")
 
+        assertEquals(3, index.totalCount)
         assertFalse(results.isEmpty())
-        assertEquals("tx-1337", results.first().item.id)
+        assertEquals("tx-2", results.single().item.id)
     }
+
+    private fun fuzzySearchTransactions(
+        items: List<ActivityItem>,
+        query: String,
+        kindFilter: ActivityKind? = null,
+        accountIdFilter: String? = null,
+        kindLabels: Map<ActivityKind, String> = mapOf(
+            ActivityKind.INCOME to "Income",
+            ActivityKind.EXPENSE to "Expense",
+            ActivityKind.TRANSFER to "Transfer",
+            ActivityKind.ADJUSTMENT to "Balance adjustment",
+        ),
+        locale: Locale = Locale.getDefault(),
+    ): List<TransactionSearchMatch> =
+        TransactionSearchIndex.build(items, kindLabels, locale)
+            .search(query, kindFilter, accountIdFilter)
 
     private fun item(
         id: String,

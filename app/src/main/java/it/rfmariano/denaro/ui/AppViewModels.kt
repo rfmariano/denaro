@@ -23,19 +23,21 @@ import it.rfmariano.denaro.data.finance.RecurringRuleSummary
 import it.rfmariano.denaro.data.finance.TransactionSearchIndex
 import it.rfmariano.denaro.data.finance.TransactionSearchMatch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.YearMonth
 import java.util.Locale
 
@@ -64,8 +66,8 @@ class HomeViewModel(
     initialDashboardMonth: String = YearMonth.now().toString(),
     locale: Locale = Locale.getDefault(),
 ) : ViewModel() {
-    private val refreshRequests = MutableStateFlow(0L)
-    private val initialCurrency = CurrencyCatalog.automaticDefault(emptyList(), locale)
+    private val initialCurrency =
+        CurrencyCatalog.localeCurrencyCode(locale) ?: CurrencyCatalog.SeedCurrencies.first()
     val selectedCurrency = MutableStateFlow(initialCurrency)
     val selectedAccountId = MutableStateFlow<String?>(null)
     val selectedMonth = MutableStateFlow(initialDashboardMonth)
@@ -74,10 +76,15 @@ class HomeViewModel(
         viewModelScope.launch {
             val accounts = repository.observeActiveAccounts().first()
             if (selectedCurrency.value == initialCurrency) {
-                selectedCurrency.value = CurrencyCatalog.automaticDefault(
-                    accounts.map(AccountSummary::currency),
-                    locale,
-                )
+                val resolved = withContext(Dispatchers.Default) {
+                    CurrencyCatalog.automaticDefault(
+                        accounts.map(AccountSummary::currency),
+                        locale,
+                    )
+                }
+                if (selectedCurrency.value == initialCurrency) {
+                    selectedCurrency.value = resolved
+                }
             }
         }
     }
@@ -86,8 +93,7 @@ class HomeViewModel(
         selectedCurrency,
         selectedAccountId,
         selectedMonth,
-        refreshRequests,
-    ) { currency, accountId, month, _ ->
+    ) { currency, accountId, month ->
         DashboardFilter(currency, accountId, month)
     }.flatMapLatest { filter ->
         repository.observeDashboard(filter)
@@ -98,8 +104,7 @@ class HomeViewModel(
     private val budgets = combine(
         selectedCurrency,
         selectedMonth,
-        refreshRequests,
-    ) { currency, month, _ -> currency to month }
+    ) { currency, month -> currency to month }
         .flatMapLatest { (currency, month) ->
             repository.observeBudgetProgress(currency, month)
         }
@@ -137,10 +142,6 @@ class HomeViewModel(
         HomeUiState(),
     )
 
-    fun refresh() {
-        refreshRequests.update { it + 1 }
-    }
-
     fun previousMonth() {
         selectedMonth.value = YearMonth.parse(selectedMonth.value).minusMonths(1).toString()
     }
@@ -157,29 +158,21 @@ data class AccountsUiState(
     val archived: List<AccountSummary> = emptyList(),
 )
 
-class AccountsViewModel(private val repository: FinanceRepository) : ViewModel() {
-    private val refreshRequests = MutableStateFlow(0L)
-
-    val uiState = refreshableFlow(refreshRequests, AccountsUiState()) {
-        combine(
-            repository.observeActiveAccounts(),
-            repository.observeArchivedAccounts(),
-        ) { active, archived ->
-            AccountsUiState(
-                isLoading = false,
-                active = active,
-                archived = archived,
-            )
-        }
+class AccountsViewModel(repository: FinanceRepository) : ViewModel() {
+    val uiState = combine(
+        repository.observeActiveAccounts(),
+        repository.observeArchivedAccounts(),
+    ) { active, archived ->
+        AccountsUiState(
+            isLoading = false,
+            active = active,
+            archived = archived,
+        )
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
         AccountsUiState(),
     )
-
-    fun refresh() {
-        refreshRequests.update { it + 1 }
-    }
 }
 
 data class AccountDetailUiState(
@@ -250,7 +243,6 @@ class ActivityViewModel(private val repository: FinanceRepository) : ViewModel()
     val selectedCategoryId = MutableStateFlow<String?>(null)
     val fromDate = MutableStateFlow<String?>(null)
     val toDate = MutableStateFlow<String?>(null)
-    private val refreshRequests = MutableStateFlow(0L)
     val accounts = repository.observeActiveAccounts().stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
@@ -269,7 +261,6 @@ class ActivityViewModel(private val repository: FinanceRepository) : ViewModel()
         .combine(selectedCategoryId) { filter, categoryId -> filter.copy(categoryId = categoryId) }
         .combine(fromDate) { filter, from -> filter.copy(fromDate = from) }
         .combine(toDate) { filter, to -> filter.copy(toDate = to) }
-        .combine(refreshRequests) { filter, _ -> filter }
         .flatMapLatest { filter ->
             repository.activityPager(filter)
         }.cachedIn(viewModelScope)
@@ -289,10 +280,6 @@ class ActivityViewModel(private val repository: FinanceRepository) : ViewModel()
         fromDate.value = null
         toDate.value = null
     }
-
-    fun refresh() {
-        refreshRequests.update { it + 1 }
-    }
 }
 
 data class TransactionSearchUiState(
@@ -301,6 +288,7 @@ data class TransactionSearchUiState(
     val results: List<TransactionSearchMatch> = emptyList(),
 )
 
+@OptIn(FlowPreview::class)
 class TransactionSearchViewModel(
     repository: FinanceRepository,
     kindLabels: Map<ActivityKind, String>,
@@ -311,11 +299,10 @@ class TransactionSearchViewModel(
 
     private val searchIndex = repository.observeAllActivity()
         .map { items -> TransactionSearchIndex.build(items, kindLabels, locale) }
-        .flowOn(Dispatchers.Default)
 
     val uiState = combine(
         searchIndex,
-        query,
+        query.debounce { if (it.isBlank()) 0L else SEARCH_DEBOUNCE_MS },
         selectedKind,
     ) { index, rawQuery, kind ->
         val limit = if (rawQuery.isBlank()) RECENT_LIMIT else Int.MAX_VALUE
@@ -339,6 +326,7 @@ class TransactionSearchViewModel(
 
     companion object {
         private const val RECENT_LIMIT = 50
+        private const val SEARCH_DEBOUNCE_MS = 120L
     }
 }
 

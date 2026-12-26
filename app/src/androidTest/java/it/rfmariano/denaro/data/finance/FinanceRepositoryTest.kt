@@ -126,7 +126,7 @@ class FinanceRepositoryTest {
             ) as PagingSource.LoadResult.Page
 
             assertEquals(setOf("EXPENSE", "TRANSFER"), result.data.map { it.kind }.toSet())
-            assertTrue(result.data.all { it.debtId == null })
+            assertEquals(2, result.data.size)
         } finally {
             database.close()
         }
@@ -925,9 +925,10 @@ class FinanceRepositoryTest {
             repository.createRecurringRule(
                 recurringRuleInput(recurringId, nextOccurrenceAt = 1),
             )
-            now = 100
+            now = 4L * 86_400_000L
             repository.processDueRecurrences()
 
+            assertTrue(database.transactionDao().count() >= 4)
             assertEquals(
                 manualId,
                 repository.getPreferredTransactionAccountId(TransactionType.EXPENSE),

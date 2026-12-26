@@ -1,4 +1,5 @@
-- Migliorato il layout orizzontale con barra di navigazione laterale, larghezza leggibile e dialoghi, selettori e schermate vuote scorrevoli.
-- Conservati modifiche non salvate, dialoghi e posizione di scorrimento durante la rotazione.
+- Avvio, ricerca delle transazioni e scorrimento delle attività più rapidi.
+- Layout orizzontale migliorato con barra laterale, larghezza leggibile e dialoghi e selettori scorrevoli.
+- Conservati modifiche non salvate, dialoghi e scorrimento durante la rotazione.
 - Migliorati etichette TalkBack, aree di tocco e testi ingranditi.
-- Risolti cambio lingua su Google Play, estratti CSV dei debiti, migrazioni, conti archiviati, backup/ripristino e ricerca.
+- Risolti cambio lingua, CSV dei debiti, migrazioni, conti archiviati, backup/ripristino e ricerca.

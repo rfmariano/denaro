@@ -101,22 +101,6 @@ class DenaroBackupService(
         BackupTemporaryFiles.deleteStale(cacheDirectory)
     }
 
-    suspend fun currentCounts(): BackupRecordCounts = database.withTransaction {
-        val dao = database.backupDao()
-        BackupRecordCounts(
-            accounts = dao.accounts().size,
-            categories = dao.categories().size,
-            recurringRules = dao.recurringRules().size,
-            transactions = dao.transactions().size,
-            balanceAdjustments = dao.balanceAdjustments().size,
-            transfers = dao.transfers().size,
-            counterparties = dao.counterparties().size,
-            debts = dao.debts().size,
-            debtRepayments = dao.debtRepayments().size,
-            budgets = dao.budgets().size,
-        )
-    }
-
     suspend fun create(
         output: OutputStream,
         password: CharArray?,
@@ -426,7 +410,6 @@ class DenaroBackupService(
             if (it.parentId != null && categoriesById[it.parentId]?.type != it.type) invalid("Invalid category hierarchy")
             if (it.parentId != null && categoriesById[it.parentId]?.parentId != null) invalid("Invalid category hierarchy")
         }
-        topologicallySortedCategories(payload.categories)
         payload.recurringRules.forEach {
             val type = parseTransactionType(it.transactionType)
             if (it.accountId !in accountIds || it.categoryId != null && it.categoryId !in categoryIds) invalid(
@@ -1069,21 +1052,12 @@ private fun uniqueIds(kind: String, values: List<String>): Set<String> {
     return values.toSet()
 }
 
-private fun topologicallySortedCategories(values: List<BackupCategory>): List<BackupCategory> {
-    val remaining = values.associateBy { it.id }.toMutableMap()
-    val sorted = mutableListOf<BackupCategory>()
-    val inserted = mutableSetOf<String>()
-    while (remaining.isNotEmpty()) {
-        val ready = remaining.values.filter { it.parentId == null || it.parentId in inserted }
-        if (ready.isEmpty()) invalid("Category hierarchy contains a cycle")
-        ready.sortedWith(compareBy<BackupCategory> { it.createdAt }.thenBy { it.id }).forEach {
-            sorted += it
-            inserted += it.id
-            remaining.remove(it.id)
-        }
-    }
-    return sorted
-}
+private fun topologicallySortedCategories(values: List<BackupCategory>): List<BackupCategory> =
+    values.sortedWith(
+        compareBy<BackupCategory> { it.parentId != null }
+            .thenBy { it.createdAt }
+            .thenBy { it.id },
+    )
 
 private fun gzip(value: ByteArray): ByteArray = ByteArrayOutputStream().use { output ->
     GZIPOutputStream(output).use { it.write(value) }

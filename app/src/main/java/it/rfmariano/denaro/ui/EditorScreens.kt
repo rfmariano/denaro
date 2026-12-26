@@ -41,6 +41,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,7 +98,7 @@ fun AccountEditorScreen(
     var userPickedCurrency by rememberSaveable(accountId) { mutableStateOf(false) }
     var currencyValid by rememberSaveable(accountId) { mutableStateOf(true) }
     var loaded by rememberSaveable(accountId) { mutableStateOf(accountId == null) }
-    var openingBalanceScale by rememberSaveable(accountId) { mutableStateOf(2) }
+    var openingBalanceScale by rememberSaveable(accountId) { mutableIntStateOf(2) }
     var isSavings by rememberSaveable(accountId) { mutableStateOf(false) }
     var savingsTargetMinor by rememberSaveable(accountId) { mutableStateOf<Long?>(null) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -314,9 +315,11 @@ fun ActivityEditorScreen(
     onCreatedCategoryConsumed: () -> Unit = {},
     onAddCategory: (TransactionType) -> Unit = {},
 ) {
-    val accounts by repository.observeActiveAccounts().collectAsStateWithLifecycle(emptyList())
-    val allAccounts by repository.observeAllAccounts().collectAsStateWithLifecycle(emptyList())
-    val categories by repository.observeCategories(includeArchived = true)
+    val accounts by remember(repository) { repository.observeActiveAccounts() }
+        .collectAsStateWithLifecycle(emptyList())
+    val allAccounts by remember(repository) { repository.observeAllAccounts() }
+        .collectAsStateWithLifecycle(emptyList())
+    val categories by remember(repository) { repository.observeCategories(includeArchived = true) }
         .collectAsStateWithLifecycle(emptyList())
     val initialPrefill = route.prefill.takeIf { route.id == null && route.recurringRuleId == null }
     var kind by rememberSaveable { mutableStateOf(route.kind) }
@@ -584,7 +587,6 @@ fun ActivityEditorScreen(
                                 isScheduled -> R.string.add_scheduled_transaction
                                 route.id == null -> R.string.add_transaction
                                 route.kind == ActivityKind.TRANSFER -> R.string.edit_transfer
-                                route.kind == ActivityKind.DEBT -> R.string.edit_debt
                                 else -> R.string.edit_transaction
                             },
                         ),
@@ -733,7 +735,6 @@ fun ActivityEditorScreen(
                             ActivityKind.EXPENSE -> R.string.expense
                             ActivityKind.TRANSFER -> R.string.transfer
                             ActivityKind.ADJUSTMENT -> R.string.balance_adjustment
-                            ActivityKind.DEBT -> R.string.debt_or_credit
                         },
                     )
                 },

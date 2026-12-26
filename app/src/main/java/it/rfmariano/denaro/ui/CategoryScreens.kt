@@ -59,6 +59,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -102,7 +103,7 @@ fun CategoryManagementScreen(
     onBack: () -> Unit,
     onEdit: (String?, TransactionType, String?) -> Unit,
 ) {
-    val categories by repository.observeCategories(includeArchived = true)
+    val categories by remember(repository) { repository.observeCategories(includeArchived = true) }
         .collectAsStateWithLifecycle(emptyList())
     val compactHeight = isCompactHeight()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -460,29 +461,32 @@ fun CategoryEditorScreen(
     onBack: () -> Unit,
     onFinished: (String) -> Unit,
 ) {
-    val categories by repository.observeCategories().collectAsStateWithLifecycle(emptyList())
+    val categories by remember(repository) { repository.observeCategories() }
+        .collectAsStateWithLifecycle(emptyList())
     var name by rememberSaveable { mutableStateOf("") }
     var parentId by rememberSaveable { mutableStateOf(initialParentId) }
     var iconName by rememberSaveable { mutableStateOf("shapes") }
     var iconManuallySelected by rememberSaveable { mutableStateOf(false) }
-    var colorIndex by rememberSaveable { mutableStateOf(Random.nextInt(CategoryPalette.size)) }
+    var colorIndex by rememberSaveable { mutableIntStateOf(Random.nextInt(CategoryPalette.size)) }
     var iconPicker by rememberSaveable { mutableStateOf(false) }
     var hasDraftParent by rememberSaveable { mutableStateOf(false) }
     var draftParentName by rememberSaveable { mutableStateOf("") }
     var draftParentIconName by rememberSaveable { mutableStateOf("shapes") }
-    var draftParentColorIndex by rememberSaveable { mutableStateOf(0) }
+    var draftParentColorIndex by rememberSaveable { mutableIntStateOf(0) }
     var parentDialog by rememberSaveable { mutableStateOf(false) }
     var parentDialogName by rememberSaveable { mutableStateOf("") }
     var parentDialogIconName by rememberSaveable { mutableStateOf("shapes") }
     var parentDialogIconManuallySelected by rememberSaveable { mutableStateOf(false) }
-    var parentDialogColorIndex by rememberSaveable { mutableStateOf(0) }
+    var parentDialogColorIndex by rememberSaveable { mutableIntStateOf(0) }
     var parentIconPicker by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var loaded by rememberSaveable(categoryId) { mutableStateOf(categoryId == null) }
     var isSaving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val budgets by repository.observeBudgets().collectAsStateWithLifecycle(emptyList())
-    val accounts by repository.observeActiveAccounts().collectAsStateWithLifecycle(emptyList())
+    val budgets by remember(repository) { repository.observeBudgets() }
+        .collectAsStateWithLifecycle(emptyList())
+    val accounts by remember(repository) { repository.observeActiveAccounts() }
+        .collectAsStateWithLifecycle(emptyList())
     var budgetEdits by rememberSaveable(categoryId) { mutableStateOf(emptyMap<String, String>()) }
     var budgetDialogOpen by rememberSaveable(categoryId) { mutableStateOf(false) }
     var budgetDialogIsEditing by rememberSaveable(categoryId) { mutableStateOf(false) }

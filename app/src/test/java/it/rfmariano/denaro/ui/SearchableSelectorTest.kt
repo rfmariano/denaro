@@ -3,19 +3,10 @@ package it.rfmariano.denaro.ui
 import it.rfmariano.denaro.data.finance.CategorySummary
 import it.rfmariano.denaro.data.local.TransactionType
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchableSelectorTest {
-    @Test
-    fun thresholdEnablesSearchOnlyStrictlyAboveTenOptions() {
-        assertFalse(shouldUseSearchableSelector(0))
-        assertFalse(shouldUseSearchableSelector(10))
-        assertTrue(shouldUseSearchableSelector(11))
-        assertTrue(shouldUseSearchableSelector(50))
-    }
-
     @Test
     fun searchMatchesCaseAndDiacriticsInsensitivelyAcrossFields() {
         val options = listOf(

@@ -164,7 +164,6 @@ class MainActivity : AppCompatActivity() {
                         appState = rememberDenaroAppState(
                             session = session,
                         )
-                        DenaroAppPreloader(appState)
                     }
                     AppLockGate(
                         appLockEnabled = securityPreferences.appLockEnabled,
@@ -172,11 +171,14 @@ class MainActivity : AppCompatActivity() {
                         authenticator = authenticator,
                         processUnlockSession = processUnlockSession,
                     ) {
+                        val currentAppState = appState
+                        if (currentAppState != null) {
+                            DenaroAppPreloader(currentAppState)
+                        }
                         MigrationGate(
                             result = migrationResult,
                             onRetry = migrationViewModel::retry,
                         ) {
-                            val currentAppState = appState
                             if (currentAppState == null) {
                                 StartupLoading()
                             } else {

@@ -255,6 +255,8 @@ class StatementExporterTest {
 
         val checkingRows = lines.drop(1).filter { it[0] == "Checking" }
         val savingsRows = lines.drop(1).filter { it[0] == "Savings" }
+        assertEquals(1, checkingRows.count { it[2] == "Transfer from Savings" })
+        assertEquals(1, savingsRows.count { it[2] == "Transfer to Checking" })
         assertEquals("1600.00", checkingRows.last()[5])
         assertEquals("100.00", savingsRows.last()[5])
     }
@@ -311,14 +313,6 @@ class StatementExporterTest {
             listOf("Checking", "Checking", "Checking", "Savings", "Savings"),
             accounts,
         )
-    }
-
-    @Test
-    fun transferAppearsInBothSelectedAccounts() {
-        val rows = exporter.rows(twoAccountSnapshot())
-
-        assertEquals(1, rows.count { it.description == "Transfer from Savings" })
-        assertEquals(1, rows.count { it.description == "Transfer to Checking" })
     }
 
     @Test

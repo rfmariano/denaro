@@ -26,7 +26,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -62,6 +62,9 @@ import it.rfmariano.denaro.R
 import it.rfmariano.denaro.data.backup.BackupPreview
 import it.rfmariano.denaro.data.backup.BackupRecordCounts
 import it.rfmariano.denaro.data.finance.FinanceSessionProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -118,8 +121,8 @@ internal fun BackupSettings(
         },
     )
     val uiState by backupViewModel.uiState.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     val restoreEnabled = service != null && session?.isDemo == false
-    val eraseEnabled = restoreEnabled
     val busy = uiState.operation != null
     var pendingExportProtection by rememberSaveable {
         mutableStateOf<ExportProtectionIntent?>(null)
@@ -157,11 +160,15 @@ internal fun BackupSettings(
     val openDocument =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
-                val displayName = context.contentResolver.displayName(uri)
-                if (isDenaroBackupFileName(displayName)) {
-                    backupViewModel.inspect(uri, null)
-                } else {
-                    backupViewModel.publishResult(BackupResult.CHOOSE_DENARO_BACKUP)
+                scope.launch {
+                    val displayName = withContext(Dispatchers.IO) {
+                        context.contentResolver.displayName(uri)
+                    }
+                    if (isDenaroBackupFileName(displayName)) {
+                        backupViewModel.inspect(uri, null)
+                    } else {
+                        backupViewModel.publishResult(BackupResult.CHOOSE_DENARO_BACKUP)
+                    }
                 }
             }
         }
@@ -237,7 +244,7 @@ internal fun BackupSettings(
     }
     Spacer(Modifier.height(12.dp))
     EraseDataRow(
-        enabled = eraseEnabled && !busy,
+        enabled = restoreEnabled && !busy,
         isDemo = session?.isDemo == true,
         erasing = uiState.operation == BackupOperation.ERASE,
         onClick = { backupViewModel.showDialog(BackupDialog.ERASE_CONFIRM) },
@@ -459,7 +466,6 @@ internal fun BackupProgressDialog(operation: BackupOperation) {
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun EraseDataRow(
     enabled: Boolean,
@@ -536,15 +542,6 @@ internal fun BackupOperationIndicator(visible: Boolean, tag: String) {
             strokeWidth = 2.5.dp,
         )
     }
-}
-
-internal suspend fun publishBackupResult(
-    message: String,
-    onOperationFinished: () -> Unit,
-    showResult: suspend (String) -> Unit,
-) {
-    onOperationFinished()
-    showResult(message)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

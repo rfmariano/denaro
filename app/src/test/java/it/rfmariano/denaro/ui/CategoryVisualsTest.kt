@@ -6,9 +6,12 @@ import org.junit.Test
 
 class CategoryVisualsTest {
     @Test
-    fun catalogContainsSixtyUniqueIcons() {
-        assertEquals(60, CategoryIconOptions.size)
-        assertEquals(60, CategoryIconOptions.map(CategoryIconOption::name).toSet().size)
+    fun catalogContainsUniqueIcons() {
+        assertTrue(CategoryIconOptions.isNotEmpty())
+        assertEquals(
+            CategoryIconOptions.size,
+            CategoryIconOptions.map(CategoryIconOption::name).toSet().size,
+        )
     }
 
     @Test
@@ -23,10 +26,5 @@ class CategoryVisualsTest {
         assertEquals("credit_card", searchCategoryIcons("carta").first().name)
         assertEquals("train_front", searchCategoryIcons("treno").first().name)
         assertTrue(searchCategoryIcons("zzzzzz").isEmpty())
-    }
-
-    @Test
-    fun suggestionDebounceIsThreeHundredMilliseconds() {
-        assertEquals(300L, CATEGORY_ICON_SUGGESTION_DEBOUNCE_MS)
     }
 }

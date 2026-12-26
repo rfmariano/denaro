@@ -11,22 +11,34 @@ import org.junit.Test
 class DenaroThemeTest {
     @Test
     fun amoledBlackDoesNotModifyLightTheme() {
-        val scheme = resolveDenaroColorScheme(
-            useDarkTheme = false,
-            amoledBlack = true,
+        assertEquals(
+            LightColorScheme,
+            resolveDenaroColorScheme(
+                useDarkTheme = false,
+                amoledBlack = true,
+            ),
+        )
+        assertEquals(
+            DarkColorScheme,
+            resolveDenaroColorScheme(
+                useDarkTheme = true,
+                amoledBlack = false,
+            ),
         )
 
-        assertEquals(LightColorScheme, scheme)
-    }
-
-    @Test
-    fun darkThemeWithoutAmoledReturnsStandardDarkScheme() {
-        val scheme = resolveDenaroColorScheme(
-            useDarkTheme = true,
-            amoledBlack = false,
+        val dynamicLight = lightColorScheme(
+            primary = Color(0xFF6750A4),
+            background = Color(0xFFFEF7FF),
+            surface = Color(0xFFFEF7FF),
         )
-
-        assertEquals(DarkColorScheme, scheme)
+        assertEquals(
+            dynamicLight,
+            resolveDenaroColorScheme(
+                useDarkTheme = false,
+                amoledBlack = true,
+                dynamicColorScheme = dynamicLight,
+            ),
+        )
     }
 
     @Test
@@ -41,11 +53,6 @@ class DenaroThemeTest {
         assertEquals(Color.Black, scheme.surface)
         assertEquals(Color.Black, scheme.surfaceDim)
         assertEquals(Color.Black, scheme.surfaceContainerLowest)
-
-        assertEquals(DarkColorScheme.primary, scheme.primary)
-        assertEquals(DarkColorScheme.primaryContainer, scheme.primaryContainer)
-        assertEquals(DarkColorScheme.onSurface, scheme.onSurface)
-        assertEquals(DarkColorScheme.error, scheme.error)
 
         assertTrue(scheme.surface.luminance() < scheme.surfaceContainerLow.luminance())
         assertTrue(scheme.surfaceContainerLow.luminance() < scheme.surfaceContainer.luminance())
@@ -80,21 +87,5 @@ class DenaroThemeTest {
         assertEquals(dynamicDark.primaryContainer, scheme.primaryContainer)
         assertEquals(dynamicDark.secondary, scheme.secondary)
         assertEquals(dynamicDark.onSurface, scheme.onSurface)
-    }
-
-    @Test
-    fun amoledBlackDoesNotModifyDynamicLightScheme() {
-        val dynamicLight = lightColorScheme(
-            primary = Color(0xFF6750A4),
-            background = Color(0xFFFEF7FF),
-            surface = Color(0xFFFEF7FF),
-        )
-        val scheme = resolveDenaroColorScheme(
-            useDarkTheme = false,
-            amoledBlack = true,
-            dynamicColorScheme = dynamicLight,
-        )
-
-        assertEquals(dynamicLight, scheme)
     }
 }

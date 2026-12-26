@@ -17,10 +17,6 @@ class AppStartupPreloadingTest {
                 ),
             ),
         )
-    }
-
-    @Test
-    fun secondaryPreloadingStartsAfterPopulatedHomeIsFullyReady() {
         assertTrue(
             shouldPreloadSecondaryTopLevel(
                 HomeUiState(
@@ -30,10 +26,6 @@ class AppStartupPreloadingTest {
                 ),
             ),
         )
-    }
-
-    @Test
-    fun emptyHomeIsReadyWithoutWaitingForDashboard() {
         assertTrue(
             shouldPreloadSecondaryTopLevel(
                 HomeUiState(isLoading = false, isDashboardLoading = true),
@@ -42,7 +34,21 @@ class AppStartupPreloadingTest {
     }
 
     @Test
-    fun localAuthenticationRevealsAppBeforeProcessStateArrives() {
+    fun shouldRevealAppFollowsLockAndAuthenticationState() {
+        assertTrue(
+            shouldRevealApp(
+                appLockEnabled = false,
+                processUnlocked = false,
+                authenticatedLocally = false,
+            ),
+        )
+        assertTrue(
+            shouldRevealApp(
+                appLockEnabled = true,
+                processUnlocked = true,
+                authenticatedLocally = false,
+            ),
+        )
         assertTrue(
             shouldRevealApp(
                 appLockEnabled = true,
@@ -50,10 +56,6 @@ class AppStartupPreloadingTest {
                 authenticatedLocally = true,
             ),
         )
-    }
-
-    @Test
-    fun lockedProcessRemainsHiddenBeforeAuthentication() {
         assertFalse(
             shouldRevealApp(
                 appLockEnabled = true,

@@ -148,24 +148,6 @@ class BackupPasswordDialogTest {
     }
 
     @Test
-    fun operationFinishesBeforeResultIsShown() {
-        var operationActive = true
-        var resultObservedOperationActive = true
-
-        composeRule.runOnIdle {
-            kotlinx.coroutines.runBlocking {
-                publishBackupResult(
-                    message = "done",
-                    onOperationFinished = { operationActive = false },
-                    showResult = { resultObservedOperationActive = operationActive },
-                )
-            }
-        }
-
-        assertFalse(resultObservedOperationActive)
-    }
-
-    @Test
     fun restoreConfirmationWarnsOnlyWhenCurrentFinanceDataExists() {
         var currentCounts by mutableStateOf(backupCounts(accounts = 0))
         val preview = BackupPreview(

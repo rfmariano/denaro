@@ -96,13 +96,6 @@ internal fun buildSearchSupportingPresentation(
             SearchSupportingPresentation(item.accountName, highlights)
         }
 
-        ActivityKind.DEBT -> {
-            val text = listOfNotNull(item.accountName, item.externalCounterpartyName)
-                .joinToString(" · ")
-            highlights.addAll(match.accountMatchIndices)
-            SearchSupportingPresentation(text, highlights)
-        }
-
         ActivityKind.INCOME, ActivityKind.EXPENSE -> {
             highlights.addAll(match.accountMatchIndices)
             val parentName = item.categoryParentName
@@ -305,7 +298,6 @@ fun TransactionSearchScreen(
                             label = { Text(stringResource(R.string.all)) },
                         )
                         ActivityKind.entries
-                            .filterNot { it == ActivityKind.DEBT }
                             .forEach { kind ->
                                 FilterChip(
                                     selected = selectedKind == kind,
@@ -321,8 +313,6 @@ fun TransactionSearchScreen(
                                                     ActivityKind.TRANSFER -> R.string.transfer
                                                     ActivityKind.ADJUSTMENT ->
                                                         R.string.balance_adjustments
-
-                                                    ActivityKind.DEBT -> R.string.debts_and_credits
                                                 },
                                             ),
                                         )

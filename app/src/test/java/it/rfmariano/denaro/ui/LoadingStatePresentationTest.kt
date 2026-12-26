@@ -10,10 +10,6 @@ class LoadingStatePresentationTest {
     fun loadingCollectionsNeverRenderAsEmpty() {
         assertFalse(shouldShowEmptyState(isLoading = true, itemCount = 0))
         assertFalse(shouldShowEmptyState(isLoading = true, itemCount = 6))
-    }
-
-    @Test
-    fun emptyStateRequiresCompletedEmptyResult() {
         assertTrue(shouldShowEmptyState(isLoading = false, itemCount = 0))
         assertFalse(shouldShowEmptyState(isLoading = false, itemCount = 1))
     }
@@ -27,7 +23,7 @@ class LoadingStatePresentationTest {
     }
 
     @Test
-    fun emptyHomeIsFullyDrawnWhenAccountLoadingFinishes() {
+    fun populatedHomeWaitsForDashboard() {
         assertTrue(
             isHomeFullyDrawn(
                 HomeUiState(
@@ -36,10 +32,7 @@ class LoadingStatePresentationTest {
                 ),
             ),
         )
-    }
 
-    @Test
-    fun populatedHomeWaitsForDashboard() {
         val account = AccountSummary(
             id = "account",
             name = "Account",

@@ -4,11 +4,6 @@
     <color name="widget_background">#EFF5EF</color>
     <color name="widget_action_background">#A8F2CE</color>
     <color name="widget_text">#171D1A</color>
-    <color name="widget_income">#006D43</color>
-    <color name="widget_expense">#BA1A1A</color>
-    <color name="widget_transfer">#3D6373</color>
-    <color name="widget_borrow">#1F6A4E</color>
-    <color name="widget_lend">#4C6358</color>
     <color name="shortcut_expense_bg">#FFDAD6</color>
     <color name="shortcut_expense_fg">#93000A</color>
     <color name="shortcut_income_bg">#96F6BE</color>

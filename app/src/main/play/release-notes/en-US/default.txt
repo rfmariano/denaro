@@ -1,4 +1,5 @@
-- Improved landscape layout with a side navigation rail, readable column widths, and scrollable dialogs, pickers, and empty states.
+- Faster startup, transaction search, and Activity scrolling.
+- Improved landscape layout with a side navigation rail, readable column widths, and scrollable dialogs and pickers.
 - Preserved unsaved edits, dialogs, and scroll position across screen rotation.
 - Enhanced TalkBack labels, touch targets, and large-font scaling.
-- Fixed Google Play language switching, cross-account debt CSV exports, non-2-decimal migrations, archived-account edits, backup/restore reliability, and search.
+- Fixed language switching, debt CSV exports, migrations, archived-account edits, backup/restore reliability, and search.

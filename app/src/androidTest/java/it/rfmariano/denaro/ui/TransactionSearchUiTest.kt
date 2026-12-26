@@ -103,7 +103,6 @@ class TransactionSearchUiTest {
             ActivityKind.EXPENSE to context.getString(R.string.expense),
             ActivityKind.TRANSFER to context.getString(R.string.transfer),
             ActivityKind.ADJUSTMENT to context.getString(R.string.balance_adjustment),
-            ActivityKind.DEBT to context.getString(R.string.debt),
         )
         val viewModel = TransactionSearchViewModel(repository, kindLabels, Locale.ENGLISH)
         var clickedItem: ActivityItem? = null
@@ -165,7 +164,6 @@ class TransactionSearchUiTest {
             ActivityKind.EXPENSE to context.getString(R.string.expense),
             ActivityKind.TRANSFER to context.getString(R.string.transfer),
             ActivityKind.ADJUSTMENT to context.getString(R.string.balance_adjustment),
-            ActivityKind.DEBT to context.getString(R.string.debt),
         )
         val viewModel = TransactionSearchViewModel(repository, kindLabels, Locale.ENGLISH)
 
