@@ -4,7 +4,9 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldValue
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +34,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -832,7 +836,9 @@ private fun SessionDenaroApp(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .displayCutoutPadding()
                     .navigationBarsPadding()
+                    .imePadding()
                     .padding(16.dp),
             )
         }
@@ -855,8 +861,15 @@ private fun SessionDenaroApp(
             navigationSuiteState.show()
         }
     }
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val navigationSuiteType = if (screenWidthDp >= 600) {
+        NavigationSuiteType.NavigationRail
+    } else {
+        NavigationSuiteType.ShortNavigationBarCompact
+    }
     NavigationSuiteScaffold(
         state = navigationSuiteState,
+        navigationSuiteType = navigationSuiteType,
         navigationItems = {
             TopLevelDestination.entries.forEach { destination ->
                 val isSelected = currentDestination == destination
@@ -868,10 +881,16 @@ private fun SessionDenaroApp(
                             painter = painterResource(
                                 if (isSelected) destination.selectedIcon else destination.icon,
                             ),
-                            contentDescription = stringResource(destination.label),
+                            contentDescription = null,
                         )
                     },
-                    label = { Text(stringResource(destination.label)) },
+                    label = {
+                        Text(
+                            text = stringResource(destination.label),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                 )
             }
         },

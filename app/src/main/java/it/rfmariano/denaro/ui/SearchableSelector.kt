@@ -5,12 +5,16 @@ package it.rfmariano.denaro.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenuItem
@@ -33,11 +37,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import it.rfmariano.denaro.R
@@ -154,8 +160,8 @@ internal fun <T> AdaptiveSelector(
     searchThreshold: Int = SELECTOR_SEARCH_THRESHOLD,
 ) {
     val useBottomSheet = shouldUseSearchableSelector(options.size, searchThreshold)
-    var expanded by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(enabled) {
         if (!enabled) expanded = false
@@ -197,7 +203,27 @@ internal fun <T> AdaptiveSelector(
                 clearOption?.let { option ->
                     DropdownMenuItem(
                         leadingIcon = option.leadingContent,
-                        text = { Text(option.label) },
+                        trailingIcon = if (option.selected) {
+                            {
+                                Icon(
+                                    painter = painterResource(R.drawable.ms_check),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        text = {
+                            Text(
+                                text = option.label,
+                                color = if (option.selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    Color.Unspecified
+                                },
+                            )
+                        },
                         onClick = {
                             onSelected(option.value)
                             expanded = false
@@ -212,7 +238,27 @@ internal fun <T> AdaptiveSelector(
                     ).joinToString(" · ")
                     DropdownMenuItem(
                         leadingIcon = option.leadingContent,
-                        text = { Text("$prefix$dropdownText") },
+                        trailingIcon = if (option.selected) {
+                            {
+                                Icon(
+                                    painter = painterResource(R.drawable.ms_check),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        text = {
+                            Text(
+                                text = "$prefix$dropdownText",
+                                color = if (option.selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    Color.Unspecified
+                                },
+                            )
+                        },
                         onClick = {
                             onSelected(option.value)
                             expanded = false
@@ -237,6 +283,7 @@ internal fun <T> AdaptiveSelector(
     }
 
     if (useBottomSheet && expanded) {
+        val compactHeight = isCompactHeight()
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val isFiltering = query.isNotBlank()
         val filteredOptions = remember(options, query) {
@@ -248,27 +295,36 @@ internal fun <T> AdaptiveSelector(
         ModalBottomSheet(
             onDismissRequest = { expanded = false },
             sheetState = sheetState,
+            contentWindowInsets = { WindowInsets(0) },
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .imePadding()
-                    .navigationBarsPadding(),
+                    .displayCutoutPadding()
+                    .navigationBarsPadding()
+                    .imePadding(),
             ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(
+                        horizontal = 20.dp,
+                        vertical = if (compactHeight) 2.dp else 4.dp,
+                    ),
                 )
                 InlineSearchField(
                     query = query,
                     onQueryChange = { query = it },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(
+                        horizontal = 16.dp,
+                        vertical = if (compactHeight) 4.dp else 8.dp,
+                    ),
                 )
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false),
+                        .weight(1f, fill = false)
+                        .heightIn(min = 96.dp),
                     contentPadding = PaddingValues(bottom = if (footerAction == null) 16.dp else 4.dp),
                 ) {
                     if (showClearOption) {
@@ -366,7 +422,11 @@ private fun <T> SelectorSheetRow(
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier
-            .clickable(onClick = onClick)
+            .selectable(
+                selected = option.selected,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
             .padding(start = startPadding),
     )
 }

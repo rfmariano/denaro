@@ -7,6 +7,7 @@ package it.rfmariano.denaro.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,8 +23,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -39,7 +38,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +53,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.rfmariano.denaro.R
@@ -76,9 +75,6 @@ import it.rfmariano.denaro.ui.theme.denaroColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 
 @Composable
 fun AccountEditorScreen(
@@ -112,6 +108,7 @@ fun AccountEditorScreen(
     val unsupportedCurrencyMessage = stringResource(R.string.unsupported_currency)
 
     LaunchedEffect(accountId) {
+        if (loaded) return@LaunchedEffect
         if (accountId != null) {
             repository.observeAccount(accountId).first { it != null }?.let { account ->
                 name = account.name
@@ -140,13 +137,15 @@ fun AccountEditorScreen(
             TopAppBar(
                 title = {
                     Text(
-                        stringResource(
+                        text = stringResource(
                             if (accountId == null) {
                                 R.string.add_account
                             } else {
                                 R.string.edit_account
                             },
                         ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 navigationIcon = { BackButton(onBack) },
@@ -205,17 +204,22 @@ fun AccountEditorScreen(
             )
         },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .consumeWindowInsets(padding)
                 .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            DenaroSectionCard(contentPadding = PaddingValues(18.dp)) {
+            Column(
+                modifier = Modifier
+                    .denaroReadableWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                DenaroSectionCard(contentPadding = PaddingValues(18.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     OutlinedTextField(
                         shape = MaterialTheme.shapes.large,
@@ -293,6 +297,7 @@ fun AccountEditorScreen(
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
+            }
         }
     }
 }
@@ -349,9 +354,9 @@ fun ActivityEditorScreen(
         mutableStateOf(initialPrefill?.categoryQuery.isNullOrBlank())
     }
     var isSaving by remember { mutableStateOf(false) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showFrequencyMenu by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showFrequencyMenu by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val savedMessage = stringResource(R.string.activity_saved)
     val deletedMessage = stringResource(R.string.activity_deleted)
@@ -571,7 +576,7 @@ fun ActivityEditorScreen(
             TopAppBar(
                 title = {
                     Text(
-                        stringResource(
+                        text = stringResource(
                             when {
                                 route.recurringRuleId != null ->
                                     R.string.edit_scheduled_transaction
@@ -583,6 +588,8 @@ fun ActivityEditorScreen(
                                 else -> R.string.edit_transaction
                             },
                         ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 navigationIcon = { BackButton(onBack) },
@@ -676,17 +683,22 @@ fun ActivityEditorScreen(
             )
         },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .consumeWindowInsets(padding)
                 .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            DenaroSegmentedChoiceRow(
+            Column(
+                modifier = Modifier
+                    .denaroReadableWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                DenaroSegmentedChoiceRow(
                 options = listOf(
                     ActivityKind.INCOME,
                     ActivityKind.EXPENSE,
@@ -1015,39 +1027,19 @@ fun ActivityEditorScreen(
                     Text(stringResource(R.string.delete))
                 }
             }
+            }
         }
     }
 
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = occurredAt.toUtcDateMillis(),
+        DenaroEpochDatePickerDialog(
+            initialEpochMillis = occurredAt,
+            onDismiss = { showDatePicker = false },
+            onSelected = {
+                occurredAt = it
+                showDatePicker = false
+            },
         )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        datePickerState.selectedDateMillis?.let {
-                            occurredAt = if (isScheduled) {
-                                it.toLocalStartOfDayMillis()
-                            } else {
-                                it.withTimeFrom(occurredAt)
-                            }
-                        }
-                        showDatePicker = false
-                    },
-                ) {
-                    Text(stringResource(R.string.save))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        ) {
-            DatePicker(state = datePickerState)
-        }
     }
 
     if (confirmDelete && (route.id != null || route.recurringRuleId != null)) {
@@ -1065,15 +1057,17 @@ fun ActivityEditorScreen(
                 )
             },
             text = {
-                Text(
-                    stringResource(
-                        if (route.recurringRuleId != null) {
-                            R.string.delete_schedule_message
-                        } else {
-                            R.string.delete_activity_message
-                        },
-                    ),
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        stringResource(
+                            if (route.recurringRuleId != null) {
+                                R.string.delete_schedule_message
+                            } else {
+                                R.string.delete_activity_message
+                            },
+                        ),
+                    )
+                }
             },
             confirmButton = {
                 TextButton(
@@ -1265,20 +1259,4 @@ fun CategorySelector(
             )
         },
     )
-}
-
-private fun Long.toUtcDateMillis(): Long {
-    val date = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()
-    return date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-}
-
-private fun Long.withTimeFrom(existing: Long): Long {
-    val date = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
-    val time = Instant.ofEpochMilli(existing).atZone(ZoneId.systemDefault()).toLocalTime()
-    return date.atTime(time).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-}
-
-private fun Long.toLocalStartOfDayMillis(): Long {
-    val date = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
-    return date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 }

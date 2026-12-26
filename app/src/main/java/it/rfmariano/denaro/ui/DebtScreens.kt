@@ -1,4 +1,5 @@
 @file:OptIn(
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
     androidx.compose.material3.ExperimentalMaterial3Api::class,
     androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
 )
@@ -7,9 +8,12 @@ package it.rfmariano.denaro.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,8 +30,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -48,7 +50,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -87,10 +89,8 @@ import it.rfmariano.denaro.ui.theme.denaroColors
 import it.rfmariano.denaro.ui.theme.tabularNumbers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
 import kotlin.math.abs
 
 @Composable
@@ -105,7 +105,11 @@ fun DebtsRouteContent(
     defaultHideMode: DefaultHideMode = DefaultHideMode.BALANCES_ONLY,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = if (isCompactHeight()) {
+        TopAppBarDefaults.enterAlwaysScrollBehavior()
+    } else {
+        TopAppBarDefaults.pinnedScrollBehavior()
+    }
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
@@ -114,6 +118,8 @@ fun DebtsRouteContent(
                     Text(
                         text = stringResource(R.string.debts_and_credits),
                         style = MaterialTheme.typography.headlineSmallEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 colors = denaroTopAppBarColors(),
@@ -184,108 +190,157 @@ fun DebtsPanel(
     val visible = remember(debts, direction, status, today, selectedCounterpartyId) {
         filterDebts(debts, direction, status, today, selectedCounterpartyId)
     }
-    Column(modifier.fillMaxSize()) {
-        val currencyTotals = remember(debts, selectedCounterpartyId) {
-            debtCurrencyTotals(debts, selectedCounterpartyId)
-        }
+    val currencyTotals = remember(debts, selectedCounterpartyId) {
+        debtCurrencyTotals(debts, selectedCounterpartyId)
+    }
+    val stackTotals = LocalConfiguration.current.fontScale >= 1.35f
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 6.dp, bottom = 104.dp),
+    ) {
         currencyTotals.forEach { totals ->
-            if (selectedCounterpartyId != null) {
-                CounterpartyNetTotal(
-                    totals = totals,
-                    amountsVisible = amountsVisible,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                )
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    DebtTotal(
-                        label = R.string.you_owe,
-                        amount = totals.youOweMinor,
-                        currency = totals.currency,
-                        fractionDigits = totals.fractionDigits,
-                        visible = amountsVisible,
-                        amountColor = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f),
+            item(key = "debt_totals_${totals.currency}") {
+                if (selectedCounterpartyId != null) {
+                    CounterpartyNetTotal(
+                        totals = totals,
+                        amountsVisible = amountsVisible,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
                     )
-                    DebtTotal(
-                        label = R.string.owed_to_you,
-                        amount = totals.owedToYouMinor,
-                        currency = totals.currency,
-                        fractionDigits = totals.fractionDigits,
-                        visible = amountsVisible,
-                        amountColor = MaterialTheme.denaroColors.positive,
-                        modifier = Modifier.weight(1f),
+                } else if (stackTotals) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        DebtTotal(
+                            label = R.string.you_owe,
+                            amount = totals.youOweMinor,
+                            currency = totals.currency,
+                            fractionDigits = totals.fractionDigits,
+                            visible = amountsVisible,
+                            amountColor = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        DebtTotal(
+                            label = R.string.owed_to_you,
+                            amount = totals.owedToYouMinor,
+                            currency = totals.currency,
+                            fractionDigits = totals.fractionDigits,
+                            visible = amountsVisible,
+                            amountColor = MaterialTheme.denaroColors.positive,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        DebtTotal(
+                            label = R.string.you_owe,
+                            amount = totals.youOweMinor,
+                            currency = totals.currency,
+                            fractionDigits = totals.fractionDigits,
+                            visible = amountsVisible,
+                            amountColor = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f),
+                        )
+                        DebtTotal(
+                            label = R.string.owed_to_you,
+                            amount = totals.owedToYouMinor,
+                            currency = totals.currency,
+                            fractionDigits = totals.fractionDigits,
+                            visible = amountsVisible,
+                            amountColor = MaterialTheme.denaroColors.positive,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+        item(key = "debt_direction_chips") {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf(null, DebtDirection.BORROWED, DebtDirection.LENT).forEach { option ->
+                    FilterChip(
+                        selected = direction == option,
+                        onClick = { direction = option },
+                        label = {
+                            Text(
+                                stringResource(
+                                    when (option) {
+                                        null -> R.string.all
+                                        DebtDirection.BORROWED -> R.string.borrowed
+                                        DebtDirection.LENT -> R.string.lent
+                                    },
+                                ),
+                            )
+                        },
                     )
                 }
             }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(null, DebtDirection.BORROWED, DebtDirection.LENT).forEach { option ->
-                FilterChip(
-                    selected = direction == option,
-                    onClick = { direction = option },
-                    label = {
-                        Text(
-                            stringResource(
-                                when (option) {
-                                    null -> R.string.all
-                                    DebtDirection.BORROWED -> R.string.borrowed
-                                    DebtDirection.LENT -> R.string.lent
-                                },
-                            ),
-                        )
+        item(key = "debt_status_filter") {
+            DenaroSegmentedChoiceRow(
+                options = DebtStatusFilter.entries,
+                selectedOption = status,
+                onSelect = { status = it },
+                label = { option ->
+                    stringResource(if (option == DebtStatusFilter.OPEN) R.string.open else R.string.settled)
+                },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
+        item(key = "debt_counterparty_filter") {
+            CounterpartyFilterRow(
+                options = counterparties,
+                selectedId = selectedCounterpartyId,
+                onSelected = { selectedCounterpartyId = it },
+            )
+        }
+        if (visible.isEmpty()) {
+            item(key = "debt_empty_state") {
+                EmptyState(
+                    icon = R.drawable.ms_handshake,
+                    title = stringResource(R.string.no_debts),
+                    description = stringResource(R.string.no_debts_description),
+                    modifier = Modifier.fillMaxWidth(),
+                    scrollable = false,
+                    action = {
+                        Button(onClick = onAddDebt) {
+                            Text(stringResource(R.string.add_debt_or_credit))
+                        }
                     },
                 )
             }
-        }
-        DenaroSegmentedChoiceRow(
-            options = DebtStatusFilter.entries,
-            selectedOption = status,
-            onSelect = { status = it },
-            label = { option ->
-                stringResource(if (option == DebtStatusFilter.OPEN) R.string.open else R.string.settled)
-            },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
-        CounterpartyFilterRow(
-            options = counterparties,
-            selectedId = selectedCounterpartyId,
-            onSelected = { selectedCounterpartyId = it },
-        )
-        if (visible.isEmpty()) {
-            EmptyState(
-                icon = R.drawable.ms_handshake,
-                title = stringResource(R.string.no_debts),
-                description = stringResource(R.string.no_debts_description),
-                modifier = Modifier.fillMaxSize(),
-                action = {
-                    Button(onClick = onAddDebt) {
-                        Text(stringResource(R.string.add_debt_or_credit))
-                    }
-                },
-            )
         } else {
-            LazyColumn(
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 8.dp,
-                    bottom = 104.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-            ) {
-                itemsIndexed(visible, key = { _, debt -> debt.id }) { index, debt ->
+            item(key = "debt_list_spacer") {
+                Spacer(Modifier.height(8.dp))
+            }
+            itemsIndexed(visible, key = { _, debt -> debt.id }) { index, debt ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            bottom = if (index < visible.lastIndex) {
+                                ListItemDefaults.SegmentedGap
+                            } else {
+                                0.dp
+                            },
+                        ),
+                ) {
                     DebtRow(
                         debt = debt,
                         amountsVisible = amountsVisible,
@@ -351,6 +406,8 @@ private fun DebtTotal(
                 text = stringResource(label),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = if (visible) {
@@ -548,32 +605,55 @@ fun DebtDetailScreen(
     onEditRepayment: (String, String) -> Unit,
 ) {
     val debt = state.debt
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val compactHeight = isCompactHeight()
+    val scrollBehavior = if (compactHeight) {
+        TopAppBarDefaults.enterAlwaysScrollBehavior()
+    } else {
+        TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    }
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            MediumFlexibleTopAppBar(
-                title = { Text(debt?.counterpartyName.orEmpty()) },
-                navigationIcon = { BackButton(onBack) },
-                colors = denaroTopAppBarColors(),
-                scrollBehavior = scrollBehavior,
-                actions = {
-                    debt?.let {
-                        IconButton(onClick = { onEdit(it.id) }) {
-                            Icon(
-                                painterResource(R.drawable.ms_edit),
-                                contentDescription = stringResource(
-                                    if (it.direction == DebtDirection.BORROWED) {
-                                        R.string.edit_debt
-                                    } else {
-                                        R.string.edit_credit
-                                    },
-                                ),
-                            )
-                        }
+            val topBarTitle: @Composable () -> Unit = {
+                Text(
+                    text = debt?.counterpartyName.orEmpty(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            val topBarActions: @Composable RowScope.() -> Unit = {
+                debt?.let {
+                    IconButton(onClick = { onEdit(it.id) }) {
+                        Icon(
+                            painterResource(R.drawable.ms_edit),
+                            contentDescription = stringResource(
+                                if (it.direction == DebtDirection.BORROWED) {
+                                    R.string.edit_debt
+                                } else {
+                                    R.string.edit_credit
+                                },
+                            ),
+                        )
                     }
-                },
-            )
+                }
+            }
+            if (compactHeight) {
+                TopAppBar(
+                    title = topBarTitle,
+                    navigationIcon = { BackButton(onBack) },
+                    colors = denaroTopAppBarColors(),
+                    scrollBehavior = scrollBehavior,
+                    actions = topBarActions,
+                )
+            } else {
+                MediumFlexibleTopAppBar(
+                    title = topBarTitle,
+                    navigationIcon = { BackButton(onBack) },
+                    colors = denaroTopAppBarColors(),
+                    scrollBehavior = scrollBehavior,
+                    actions = topBarActions,
+                )
+            }
         },
     ) { padding ->
         if (debt != null) {
@@ -597,6 +677,7 @@ fun DebtDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
+                horizontalAlignment = Alignment.CenterHorizontally,
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
@@ -606,6 +687,7 @@ fun DebtDetailScreen(
             ) {
                 item {
                     DenaroSectionCard(
+                        modifier = Modifier.denaroReadableWidth(),
                         containerColor = heroContainer,
                         contentColor = heroContent,
                         contentPadding = PaddingValues(22.dp),
@@ -646,9 +728,10 @@ fun DebtDetailScreen(
                             height = 8.dp,
                         )
                         Spacer(Modifier.height(12.dp))
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
                                 text = "${stringResource(R.string.principal)}: ${
@@ -663,6 +746,7 @@ fun DebtDetailScreen(
                                     }
                                 }",
                                 style = MaterialTheme.typography.bodyMedium.tabularNumbers(),
+                                modifier = Modifier.padding(end = 12.dp),
                             )
                             Text(
                                 text = "${stringResource(R.string.repaid)}: ${
@@ -741,7 +825,9 @@ fun DebtDetailScreen(
                     item {
                         SectionHeader(
                             title = stringResource(R.string.repayments),
-                            modifier = Modifier.padding(top = 12.dp),
+                            modifier = Modifier
+                                .denaroReadableWidth()
+                                .padding(top = 12.dp),
                         )
                     }
                     itemsIndexed(state.repayments, key = { _, p -> p.id }) { index, payment ->
@@ -750,13 +836,15 @@ fun DebtDetailScreen(
                             onClick = { onEditRepayment(debt.id, payment.id) },
                             shapes = ListItemDefaults.segmentedShapes(index, state.repayments.size),
                             colors = denaroSegmentedItemColors(),
-                            modifier = Modifier.padding(
-                                bottom = if (index < state.repayments.lastIndex) {
-                                    ListItemDefaults.SegmentedGap
-                                } else {
-                                    0.dp
-                                },
-                            ),
+                            modifier = Modifier
+                                .denaroReadableWidth()
+                                .padding(
+                                    bottom = if (index < state.repayments.lastIndex) {
+                                        ListItemDefaults.SegmentedGap
+                                    } else {
+                                        0.dp
+                                    },
+                                ),
                             leadingContent = {
                                 DenaroIconBadge(
                                     icon = R.drawable.ms_payments,
@@ -825,11 +913,11 @@ fun DebtEditorScreen(
     var loaded by rememberSaveable(debtId) { mutableStateOf(debtId == null) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    var showNewCounterparty by remember { mutableStateOf(false) }
-    var newCounterpartyInitialName by remember { mutableStateOf("") }
-    var showOpenedPicker by remember { mutableStateOf(false) }
-    var showDuePicker by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var showNewCounterparty by rememberSaveable { mutableStateOf(false) }
+    var newCounterpartyInitialName by rememberSaveable { mutableStateOf("") }
+    var showOpenedPicker by rememberSaveable { mutableStateOf(false) }
+    var showDuePicker by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var defaultsAppliedDirection by remember(debtId) {
         mutableStateOf<DebtDirection?>(null)
     }
@@ -930,6 +1018,7 @@ fun DebtEditorScreen(
         }
     }
     LaunchedEffect(debtId) {
+        if (loaded) return@LaunchedEffect
         debtId?.let { id ->
             repository.observeDebt(id).first { it != null }?.let { debt ->
                 direction = debt.direction
@@ -950,7 +1039,7 @@ fun DebtEditorScreen(
             TopAppBar(
                 title = {
                     Text(
-                        stringResource(
+                        text = stringResource(
                             when {
                                 debtId == null && direction == DebtDirection.BORROWED ->
                                     R.string.add_debt
@@ -960,6 +1049,8 @@ fun DebtEditorScreen(
                                 else -> R.string.edit_credit
                             },
                         ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 navigationIcon = { BackButton(onBack) },
@@ -999,7 +1090,7 @@ fun DebtEditorScreen(
             )
         },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
@@ -1007,8 +1098,12 @@ fun DebtEditorScreen(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentAlignment = Alignment.TopCenter,
         ) {
+            Column(
+                modifier = Modifier.denaroReadableWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
             DenaroSegmentedChoiceRow(
                 options = DebtDirection.entries,
                 selectedOption = direction,
@@ -1144,6 +1239,7 @@ fun DebtEditorScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
                 ) { Text(stringResource(R.string.delete)) }
             }
+            }
         }
     }
     if (showNewCounterparty) {
@@ -1166,21 +1262,24 @@ fun DebtEditorScreen(
         }
     }
     if (showOpenedPicker) {
-        LocalDatePicker(openedAt, { showOpenedPicker = false }) {
-            openedAt = it
-            showOpenedPicker = false
-        }
+        DenaroEpochDatePickerDialog(
+            initialEpochMillis = openedAt,
+            onDismiss = { showOpenedPicker = false },
+            onSelected = {
+                openedAt = it
+                showOpenedPicker = false
+            },
+        )
     }
     if (showDuePicker) {
-        LocalDatePicker(
-            initial = dueDate?.let {
-                LocalDate.parse(it).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-            } ?: openedAt,
+        DenaroLocalDatePickerDialog(
+            initialDate = dueDate?.let(LocalDate::parse),
             onDismiss = { showDuePicker = false },
-        ) {
-            dueDate = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()
-            showDuePicker = false
-        }
+            onDateSelected = { picked ->
+                dueDate = picked.toString()
+                showDuePicker = false
+            },
+        )
     }
     if (confirmDelete && debtId != null) {
         AlertDialog(
@@ -1196,7 +1295,11 @@ fun DebtEditorScreen(
                     ),
                 )
             },
-            text = { Text(stringResource(R.string.delete_debt_message)) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.delete_debt_message))
+                }
+            },
             confirmButton = {
                 TextButton(
                     enabled = !saving,
@@ -1254,8 +1357,8 @@ fun DebtRepaymentEditorScreen(
     var originalAmountMinor by rememberSaveable { mutableLongStateOf(0L) }
     var occurredAt by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     var note by rememberSaveable { mutableStateOf("") }
-    var showDate by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var showDate by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var loaded by rememberSaveable(debtId, repaymentId) {
@@ -1318,9 +1421,11 @@ fun DebtRepaymentEditorScreen(
             TopAppBar(
                 title = {
                     Text(
-                        stringResource(
+                        text = stringResource(
                             if (repaymentId == null) R.string.add_repayment else R.string.edit_repayment,
                         ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 navigationIcon = { BackButton(onBack) },
@@ -1358,7 +1463,7 @@ fun DebtRepaymentEditorScreen(
             )
         },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
@@ -1366,8 +1471,12 @@ fun DebtRepaymentEditorScreen(
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentAlignment = Alignment.TopCenter,
         ) {
+            Column(
+                modifier = Modifier.denaroReadableWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
             DenaroSectionCard(contentPadding = PaddingValues(18.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     AccountSelector(
@@ -1435,13 +1544,18 @@ fun DebtRepaymentEditorScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
                 ) { Text(stringResource(R.string.delete)) }
             }
+            }
         }
     }
     if (showDate) {
-        LocalDatePicker(occurredAt, { showDate = false }) {
-            occurredAt = it
-            showDate = false
-        }
+        DenaroEpochDatePickerDialog(
+            initialEpochMillis = occurredAt,
+            onDismiss = { showDate = false },
+            onSelected = {
+                occurredAt = it
+                showDate = false
+            },
+        )
     }
     if (confirmDelete && repaymentId != null) {
         AlertDialog(
@@ -1485,12 +1599,23 @@ fun DebtRepaymentEditorScreen(
 fun CounterpartiesScreen(repository: FinanceRepository, onBack: () -> Unit) {
     val parties by remember(repository) { repository.observeCounterparties(includeArchived = true) }
         .collectAsStateWithLifecycle(emptyList())
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    var editing by remember { mutableStateOf<CounterpartySummary?>(null) }
-    var adding by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf<CounterpartySummary?>(null) }
+    val compactHeight = isCompactHeight()
+    val scrollBehavior = if (compactHeight) {
+        TopAppBarDefaults.enterAlwaysScrollBehavior()
+    } else {
+        TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    }
+    var editingCounterpartyId by rememberSaveable { mutableStateOf<String?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var deletingCounterpartyId by rememberSaveable { mutableStateOf<String?>(null) }
     var deletingInProgress by remember { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    val editing = remember(parties, editingCounterpartyId) {
+        editingCounterpartyId?.let { id -> parties.firstOrNull { it.id == id } }
+    }
+    val deleting = remember(parties, deletingCounterpartyId) {
+        deletingCounterpartyId?.let { id -> parties.firstOrNull { it.id == id } }
+    }
     val showSearch = shouldUseSearchableSelector(parties.size)
     LaunchedEffect(showSearch) {
         if (!showSearch) searchQuery = ""
@@ -1511,12 +1636,28 @@ fun CounterpartiesScreen(repository: FinanceRepository, onBack: () -> Unit) {
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            MediumFlexibleTopAppBar(
-                title = { Text(stringResource(R.string.counterparties)) },
-                navigationIcon = { BackButton(onBack) },
-                colors = denaroTopAppBarColors(),
-                scrollBehavior = scrollBehavior,
-            )
+            val topBarTitle: @Composable () -> Unit = {
+                Text(
+                    text = stringResource(R.string.counterparties),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (compactHeight) {
+                TopAppBar(
+                    title = topBarTitle,
+                    navigationIcon = { BackButton(onBack) },
+                    colors = denaroTopAppBarColors(),
+                    scrollBehavior = scrollBehavior,
+                )
+            } else {
+                MediumFlexibleTopAppBar(
+                    title = topBarTitle,
+                    navigationIcon = { BackButton(onBack) },
+                    colors = denaroTopAppBarColors(),
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         },
         floatingActionButton = {
             FloatingActionButton(
@@ -1580,7 +1721,7 @@ fun CounterpartiesScreen(repository: FinanceRepository, onBack: () -> Unit) {
                             visibleParties,
                             key = { _, party -> party.id }) { index, party ->
                             SegmentedListItem(
-                                onClick = { editing = party },
+                                onClick = { editingCounterpartyId = party.id },
                                 shapes = ListItemDefaults.segmentedShapes(
                                     index,
                                     visibleParties.size
@@ -1609,7 +1750,7 @@ fun CounterpartiesScreen(repository: FinanceRepository, onBack: () -> Unit) {
                                 trailingContent = {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         if (party.debtCount == 0) {
-                                            IconButton(onClick = { deleting = party }) {
+                                            IconButton(onClick = { deletingCounterpartyId = party.id }) {
                                                 Icon(
                                                     painter = painterResource(R.drawable.ms_delete),
                                                     contentDescription = stringResource(R.string.delete_counterparty_action),
@@ -1669,20 +1810,22 @@ fun CounterpartiesScreen(repository: FinanceRepository, onBack: () -> Unit) {
     editing?.let { party ->
         CounterpartyDialog(
             existing = party,
-            onDismiss = { editing = null },
+            onDismiss = { editingCounterpartyId = null },
         ) {
             scope.launch {
                 repository.updateCounterparty(party.id, it)
-                editing = null
+                editingCounterpartyId = null
             }
         }
     }
     deleting?.let { party ->
         AlertDialog(
-            onDismissRequest = { if (!deletingInProgress) deleting = null },
+            onDismissRequest = { if (!deletingInProgress) deletingCounterpartyId = null },
             title = { Text(stringResource(R.string.delete_counterparty)) },
             text = {
-                Text(stringResource(R.string.delete_counterparty_message, party.name))
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.delete_counterparty_message, party.name))
+                }
             },
             confirmButton = {
                 TextButton(
@@ -1691,9 +1834,9 @@ fun CounterpartiesScreen(repository: FinanceRepository, onBack: () -> Unit) {
                         deletingInProgress = true
                         scope.launch {
                             runCatching { repository.deleteCounterparty(party.id) }
-                                .onSuccess { deleting = null }
+                                .onSuccess { deletingCounterpartyId = null }
                                 .onFailure {
-                                    deleting = null
+                                    deletingCounterpartyId = null
                                     snackbarHostState.showSnackbar(deleteFailedMessage)
                                 }
                             deletingInProgress = false
@@ -1709,7 +1852,7 @@ fun CounterpartiesScreen(repository: FinanceRepository, onBack: () -> Unit) {
             dismissButton = {
                 TextButton(
                     enabled = !deletingInProgress,
-                    onClick = { deleting = null },
+                    onClick = { deletingCounterpartyId = null },
                 ) { Text(stringResource(R.string.cancel)) }
             },
         )
@@ -1723,10 +1866,12 @@ private fun CounterpartyDialog(
     initialName: String = "",
     onSave: (CounterpartyInput) -> Unit,
 ) {
-    var name by remember(existing, initialName) {
+    var name by rememberSaveable(existing?.id, initialName) {
         mutableStateOf(existing?.name ?: initialName)
     }
-    var note by remember(existing) { mutableStateOf(existing?.note.orEmpty()) }
+    var note by rememberSaveable(existing?.id) {
+        mutableStateOf(existing?.note.orEmpty())
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -1737,13 +1882,17 @@ private fun CounterpartyDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 OutlinedTextField(
                     shape = MaterialTheme.shapes.large,
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.name)) },
                     singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     shape = MaterialTheme.shapes.large,
@@ -1751,6 +1900,7 @@ private fun CounterpartyDialog(
                     onValueChange = { note = it },
                     label = { Text(stringResource(R.string.description)) },
                     supportingText = { Text(stringResource(R.string.optional)) },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
@@ -1773,20 +1923,26 @@ private fun DateField(
     onClick: () -> Unit,
     onClear: (() -> Unit)? = null,
 ) {
-    OutlinedButton(
-        onClick = onClick,
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ms_calendar_month),
-            contentDescription = null,
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = "${stringResource(label)}: ${value.ifBlank { stringResource(R.string.none) }}",
+        OutlinedButton(
+            onClick = onClick,
             modifier = Modifier.weight(1f),
-        )
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ms_calendar_month),
+                contentDescription = null,
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = "${stringResource(label)}: ${value.ifBlank { stringResource(R.string.none) }}",
+                modifier = Modifier.weight(1f),
+            )
+        }
         onClear?.let { clear ->
             IconButton(onClick = clear) {
                 Icon(
@@ -1797,32 +1953,6 @@ private fun DateField(
         }
     }
 }
-
-@Composable
-private fun LocalDatePicker(initial: Long, onDismiss: () -> Unit, onSelected: (Long) -> Unit) {
-    val state = rememberDatePickerState(initialSelectedDateMillis = initial.utcDateMillis())
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = { state.selectedDateMillis?.let { onSelected(it.localNoonMillis()) } }) {
-                Text(stringResource(R.string.save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-        },
-    ) {
-        DatePicker(state)
-    }
-}
-
-private fun Long.utcDateMillis(): Long =
-    Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()
-        .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-
-private fun Long.localNoonMillis(): Long =
-    Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate().atTime(12, 0)
-        .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
 private fun LocalDate.formattedDate(): String =
     atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli().formattedDate()

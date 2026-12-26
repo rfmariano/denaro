@@ -49,6 +49,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
@@ -143,11 +144,16 @@ fun SettingsScreen(
             amoledBlack = preferences.amoledBlack,
         )
     }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val compactHeight = isCompactHeight()
+    val scrollBehavior = if (compactHeight) {
+        TopAppBarDefaults.enterAlwaysScrollBehavior()
+    } else {
+        TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    }
     var activeSheet by rememberSaveable { mutableStateOf<SettingsSheet?>(null) }
     var authenticationInProgress by remember { mutableStateOf(false) }
     var tileRequestInProgress by remember { mutableStateOf(false) }
-    var showSecuritySetupDialog by remember { mutableStateOf(false) }
+    var showSecuritySetupDialog by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val authenticationTitle = stringResource(R.string.confirm_security_change)
@@ -189,28 +195,58 @@ fun SettingsScreen(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            MediumFlexibleTopAppBar(
-                title = { Text(stringResource(R.string.settings)) },
-                navigationIcon = { BackButton(onBack) },
-                colors = denaroTopAppBarColors(),
-                scrollBehavior = scrollBehavior,
-            )
+            if (compactHeight) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.settings),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    navigationIcon = { BackButton(onBack) },
+                    colors = denaroTopAppBarColors(),
+                    scrollBehavior = scrollBehavior,
+                )
+            } else {
+                MediumFlexibleTopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.settings),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    navigationIcon = { BackButton(onBack) },
+                    colors = denaroTopAppBarColors(),
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         },
     ) { padding ->
         val layoutDirection = LocalLayoutDirection.current
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = padding.calculateTopPadding())
-                .verticalScroll(scrollState)
                 .padding(
-                    start = padding.calculateStartPadding(layoutDirection) + 16.dp,
-                    top = 4.dp,
-                    end = padding.calculateEndPadding(layoutDirection) + 16.dp,
-                    bottom = padding.calculateBottomPadding() + 24.dp,
-                ),
+                    start = padding.calculateStartPadding(layoutDirection),
+                    top = padding.calculateTopPadding(),
+                    end = padding.calculateEndPadding(layoutDirection),
+                )
+                .verticalScroll(scrollState),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            SettingsSectionHeader(R.string.appearance, isFirst = true)
+            Column(
+                modifier = Modifier
+                    .denaroReadableWidth()
+                    .padding(
+                        start = 16.dp,
+                        top = 4.dp,
+                        end = 16.dp,
+                        bottom = padding.calculateBottomPadding() + 24.dp,
+                    ),
+            ) {
+                SettingsSectionHeader(R.string.appearance, isFirst = true)
             ThemePreviewSelector(
                 selected = preferences.themeMode,
                 lightScheme = lightPreviewScheme,
@@ -370,6 +406,7 @@ fun SettingsScreen(
                     textAlign = TextAlign.Center,
                 )
             }
+            }
         }
     }
 
@@ -425,7 +462,11 @@ fun SettingsScreen(
                 )
             },
             title = { Text(stringResource(R.string.device_security_required)) },
-            text = { Text(stringResource(R.string.device_security_required_description)) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.device_security_required_description))
+                }
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -530,7 +571,8 @@ private fun ThemePreviewSelector(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

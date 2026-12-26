@@ -18,9 +18,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.FilledTonalToggleButtonDefaults
 import androidx.compose.material3.FloatingActionButtonMenu
@@ -32,12 +37,14 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.material3.TopAppBarColors
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -51,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -58,6 +66,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -325,7 +337,6 @@ fun DenaroQuickAddFabMenu(
                 ),
                 modifier = Modifier.semantics {
                     contentDescription = if (expanded) closeMenuLabel else quickAddLabel
-                    stateDescription = if (expanded) closeMenuLabel else quickAddLabel
                 },
             ) {
                 val iconRes by remember {
@@ -364,4 +375,91 @@ fun DenaroQuickAddFabMenu(
             )
         }
     }
+}
+
+internal val DENARO_READABLE_MAX_WIDTH = 640.dp
+
+@Composable
+internal fun isCompactHeight(): Boolean = LocalConfiguration.current.screenHeightDp < 480
+
+@Composable
+internal fun isWideLandscape(): Boolean {
+    val config = LocalConfiguration.current
+    return config.screenWidthDp >= 600 && config.screenHeightDp < 480
+}
+
+internal fun Modifier.denaroReadableWidth(maxWidth: Dp = DENARO_READABLE_MAX_WIDTH): Modifier =
+    widthIn(max = maxWidth).fillMaxWidth()
+
+internal fun LocalDate.toDatePickerUtcMillis(): Long =
+    atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+internal fun utcPickerMillisToLocalDate(utcMillis: Long): LocalDate =
+    Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
+
+internal fun epochMillisToDatePickerUtcMillis(
+    epochMillis: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): Long = Instant.ofEpochMilli(epochMillis).atZone(zone).toLocalDate().toDatePickerUtcMillis()
+
+internal fun utcPickerMillisToLocalNoonMillis(
+    utcMillis: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): Long = utcPickerMillisToLocalDate(utcMillis)
+    .atTime(12, 0)
+    .atZone(zone)
+    .toInstant()
+    .toEpochMilli()
+
+@Composable
+internal fun DenaroLocalDatePickerDialog(
+    initialDate: LocalDate?,
+    onDismiss: () -> Unit,
+    onDateSelected: (LocalDate) -> Unit,
+) {
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = initialDate?.toDatePickerUtcMillis(),
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val selected = state.selectedDateMillis ?: return@TextButton
+                    onDateSelected(utcPickerMillisToLocalDate(selected))
+                },
+                enabled = state.selectedDateMillis != null,
+            ) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    ) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            DatePicker(state = state)
+        }
+    }
+}
+
+@Composable
+internal fun DenaroEpochDatePickerDialog(
+    initialEpochMillis: Long,
+    onDismiss: () -> Unit,
+    onSelected: (Long) -> Unit,
+) {
+    val zone = ZoneId.systemDefault()
+    val initialDate = remember(initialEpochMillis, zone) {
+        Instant.ofEpochMilli(initialEpochMillis).atZone(zone).toLocalDate()
+    }
+    DenaroLocalDatePickerDialog(
+        initialDate = initialDate,
+        onDismiss = onDismiss,
+        onDateSelected = { picked ->
+            onSelected(picked.atTime(12, 0).atZone(zone).toInstant().toEpochMilli())
+        },
+    )
 }

@@ -9,6 +9,7 @@ package it.rfmariano.denaro.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
@@ -26,8 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -45,9 +44,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +61,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -76,9 +75,7 @@ import it.rfmariano.denaro.data.finance.AccountSummary
 import it.rfmariano.denaro.data.finance.FinanceRepository
 import it.rfmariano.denaro.data.preferences.AppPreferencesRepository
 import java.text.SimpleDateFormat
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Date
@@ -92,7 +89,12 @@ internal fun ExportStatementScreen(
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val compactHeight = isCompactHeight()
+    val scrollBehavior = if (compactHeight) {
+        TopAppBarDefaults.enterAlwaysScrollBehavior()
+    } else {
+        TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    }
     val viewModel: ExportStatementViewModel = viewModel(
         key = "export-statement-${System.identityHashCode(repository)}",
         factory = viewModelFactory {
@@ -131,29 +133,59 @@ internal fun ExportStatementScreen(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            MediumFlexibleTopAppBar(
-                title = { Text(stringResource(R.string.export_statement)) },
-                navigationIcon = { BackButton(onBack) },
-                colors = denaroTopAppBarColors(),
-                scrollBehavior = scrollBehavior,
-            )
+            if (compactHeight) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.export_statement),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    navigationIcon = { BackButton(onBack) },
+                    colors = denaroTopAppBarColors(),
+                    scrollBehavior = scrollBehavior,
+                )
+            } else {
+                MediumFlexibleTopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.export_statement),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    navigationIcon = { BackButton(onBack) },
+                    colors = denaroTopAppBarColors(),
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         },
     ) { padding ->
         val layoutDirection = LocalLayoutDirection.current
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = padding.calculateTopPadding())
-                .verticalScroll(rememberScrollState())
                 .padding(
-                    start = padding.calculateStartPadding(layoutDirection) + 16.dp,
-                    top = 12.dp,
-                    end = padding.calculateEndPadding(layoutDirection) + 16.dp,
-                    bottom = padding.calculateBottomPadding() + 24.dp,
-                ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                    start = padding.calculateStartPadding(layoutDirection),
+                    top = padding.calculateTopPadding(),
+                    end = padding.calculateEndPadding(layoutDirection),
+                )
+                .verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            DenaroSectionCard(contentPadding = PaddingValues(18.dp)) {
+            Column(
+                modifier = Modifier
+                    .denaroReadableWidth()
+                    .padding(
+                        start = 16.dp,
+                        top = 12.dp,
+                        end = 16.dp,
+                        bottom = padding.calculateBottomPadding() + 24.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                DenaroSectionCard(contentPadding = PaddingValues(18.dp)) {
                 SectionHeader(
                     label = stringResource(R.string.account),
                     allSelected = uiState.accounts.isNotEmpty() &&
@@ -261,24 +293,25 @@ internal fun ExportStatementScreen(
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.statement_export))
             }
+            }
         }
     }
 
     if (editingFrom) {
-        LocalDatePicker(
-            initial = uiState.customFromDate,
+        DenaroLocalDatePickerDialog(
+            initialDate = uiState.customFromDate,
             onDismiss = { editingFrom = false },
-            onSelected = {
+            onDateSelected = {
                 viewModel.selectCustomDates(it, uiState.customToDate)
                 editingFrom = false
             },
         )
     }
     if (editingTo) {
-        LocalDatePicker(
-            initial = uiState.customToDate,
+        DenaroLocalDatePickerDialog(
+            initialDate = uiState.customToDate,
             onDismiss = { editingTo = false },
-            onSelected = {
+            onDateSelected = {
                 viewModel.selectCustomDates(uiState.customFromDate, it)
                 editingTo = false
             },
@@ -375,14 +408,15 @@ private fun SectionHeader(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.weight(1f))
         FilledTonalIconToggleButton(
             checked = allSelected,
             onCheckedChange = { onToggleAll() },
@@ -422,7 +456,7 @@ private fun DateRangeDropdown(
     range: StatementDateRange,
     onSelect: (StatementDateRange) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = it },
@@ -478,36 +512,8 @@ private fun DateField(
         )
         Icon(
             painter = painterResource(R.drawable.ms_calendar_month),
-            contentDescription = label,
+            contentDescription = null,
         )
-    }
-}
-
-@Composable
-private fun LocalDatePicker(
-    initial: LocalDate?,
-    onDismiss: () -> Unit,
-    onSelected: (LocalDate) -> Unit,
-) {
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = initial?.toUtcMillis(),
-    )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    state.selectedDateMillis?.let { onSelected(it.utcToLocalDate()) }
-                },
-            ) {
-                Text(stringResource(R.string.save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-        },
-    ) {
-        DatePicker(state = state)
     }
 }
 
@@ -560,11 +566,5 @@ private fun invalidCustomRange(state: ExportStatementUiState): Boolean =
             state.customFromDate != null &&
             state.customToDate != null &&
             state.customFromDate > state.customToDate
-
-private fun LocalDate.toUtcMillis(): Long =
-    atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-
-private fun Long.utcToLocalDate(): LocalDate =
-    Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
 
 private const val CSV_MIME_TYPE = "text/csv"

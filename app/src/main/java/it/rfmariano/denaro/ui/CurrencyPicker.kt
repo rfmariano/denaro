@@ -56,10 +56,14 @@ fun CurrencyComboBox(
         }
     }
     var text by rememberSaveable { mutableStateOf(code) }
+    var lastSyncedCode by rememberSaveable { mutableStateOf(code) }
     LaunchedEffect(code) {
-        text = code
+        if (code != lastSyncedCode) {
+            lastSyncedCode = code
+            text = code
+        }
     }
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     val textIsValid = text.isNotBlank() &&
             allEntries.any { it.code.equals(text.trim(), ignoreCase = true) }
     LaunchedEffect(textIsValid, enabled) {
@@ -128,6 +132,7 @@ fun CurrencyComboBox(
                     text = { Text("${entry.code} · ${entry.displayName}") },
                     onClick = {
                         text = entry.code
+                        lastSyncedCode = entry.code
                         onCodeChange(entry.code)
                         expanded = false
                     },

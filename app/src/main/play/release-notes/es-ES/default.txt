@@ -1,4 +1,4 @@
-- Corregido el cambio de idioma en Google Play y conservado el idioma por app de Android.
-- Corregidos pagos de deudas entre cuentas en CSV, saldos de migración sin 2 decimales y edición en cuentas archivadas.
-- Reforzados la restauración de copias, cancelación de exportaciones, ajustes biométricos, saldo oculto y toques rápidos.
-- Mejorada la búsqueda con separadores de miles y divisas sin espacio.
+- Mejorado el diseño horizontal con barra de navegación lateral, ancho legible y diálogos, selectores y pantallas vacías desplazables.
+- Conservados los cambios sin guardar, diálogos y desplazamiento al girar la pantalla.
+- Mejorados las etiquetas TalkBack, áreas táctiles y fuentes grandes.
+- Corregidos el cambio de idioma en Google Play, CSV de deudas, migraciones, cuentas archivadas, copias de seguridad y búsqueda.
