@@ -1,5 +1,5 @@
-- New Quick Start screen for creating your first account, starter categories, or restoring a backup.
-- Faster startup, transaction search, and Activity scrolling.
+- New Quick Start screen to set up your first account, starter categories, or restore a backup.
 - Improved landscape layout with a side navigation rail, readable column widths, and scrollable dialogs.
-- Preserved unsaved edits, dialogs, and scroll position across screen rotation.
-- Enhanced TalkBack, large-font scaling, language switching, debt CSV exports, and backup reliability.
+- Tighter security: app lock blocks database access until unlocked, stronger biometrics, and a recovery screen if keys fail.
+- Faster startup, search, and Activity scrolling.
+- Fixed rotation state, language switching, CSV exports, and backups.
