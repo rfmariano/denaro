@@ -387,4 +387,15 @@
     <string name="first_entry_hint_description">Tocca + in basso per aggiungere un\u2019uscita, un\u2019entrata, un trasferimento o un debito.</string>
     <string name="first_entry_hint_action">Aggiungi uscita</string>
     <string name="dismiss">Ignora</string>
+    <string name="screen_security_required_by_app_lock">Rimane attiva mentre il blocco dell’app è attivo</string>
+    <string name="database_recovery_title">Impossibile aprire il database cifrato</string>
+    <string name="database_recovery_key_unavailable_description">Denaro non è riuscito ad accedere alla chiave di cifratura del database locale in Android Keystore. Puoi riprovare, ripristinare da un backup .denaro oppure reimpostare il database cifrato locale.</string>
+    <string name="database_recovery_description">Denaro non è riuscito ad aprire il database cifrato locale. Puoi riprovare, ripristinare da un backup .denaro oppure reimpostare il database cifrato locale.</string>
+    <string name="database_recovery_restore_backup">Ripristina da backup</string>
+    <string name="database_recovery_reset_database">Reimposta database cifrato</string>
+    <string name="database_recovery_restore_confirm_title">Cancellare il database illeggibile e ripristinare?</string>
+    <string name="database_recovery_restore_confirm_message">Questa operazione elimina definitivamente il database locale illeggibile e la sua chiave, crea un nuovo database cifrato e apre il ripristino da backup .denaro.</string>
+    <string name="database_recovery_reset_confirm_title">Reimpostare il database cifrato?</string>
+    <string name="database_recovery_reset_confirm_message">Questa operazione elimina definitivamente il database locale illeggibile e la sua chiave di cifratura per ripartire da zero. Tutti i dati locali senza backup andranno persi.</string>
+    <string name="database_recovery_reset_confirm_action">Reimposta database</string>
 </resources>

@@ -18,7 +18,7 @@ class LegacySecureStoreKeyReader(private val context: Context) {
                 preferences.contains("db_key_version")
     }
 
-    fun readDatabasePassphrase(): String {
+    fun readDatabasePassphrase(): ByteArray {
         val preferences = context.getSharedPreferences(
             SHARED_PREFERENCES_NAME,
             Context.MODE_PRIVATE,
@@ -51,7 +51,7 @@ class LegacySecureStoreKeyReader(private val context: Context) {
             entry.secretKey,
             GCMParameterSpec(tagLength, iv),
         )
-        return String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        return cipher.doFinal(ciphertext)
     }
 
     fun deleteDatabaseKeyEntries() {

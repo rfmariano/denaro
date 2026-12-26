@@ -2,7 +2,9 @@ package it.rfmariano.denaro.data.finance
 
 import android.content.Context
 import it.rfmariano.denaro.data.backup.DenaroBackupService
+import it.rfmariano.denaro.data.local.DenaroDatabase
 import it.rfmariano.denaro.data.local.EncryptedDatabaseFactory
+import it.rfmariano.denaro.data.security.DatabaseKeyUnavailableException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,29 +28,50 @@ private class ReleaseFinanceSessionProvider(
     private val mutex = Mutex()
     private val recurrenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _session = MutableStateFlow<FinanceSession?>(null)
+    private val _initializationError = MutableStateFlow<DatabaseInitializationError?>(null)
+    private var nextSessionId = 0L
+    private var productionDatabase: DenaroDatabase? = null
 
     override val session: StateFlow<FinanceSession?> = _session.asStateFlow()
+    override val initializationError: StateFlow<DatabaseInitializationError?> =
+        _initializationError.asStateFlow()
 
     override suspend fun initialize(localeTag: String) {
         mutex.withLock {
+            initializeLocked()
+        }
+    }
+
+    override suspend fun retryInitialization(localeTag: String) {
+        mutex.withLock {
             if (_session.value != null) return
-            val next = withContext(Dispatchers.IO) {
-                val database = EncryptedDatabaseFactory(context).open()
-                val repository = FinanceRepository(database)
-                FinanceSession(
-                    id = 1L,
-                    repository = repository,
-                    isDemo = false,
-                    initialDashboardMonth = YearMonth.now().toString(),
-                    backupService = DenaroBackupService(
-                        database,
-                        installedAppVersion(context),
-                        context.cacheDir,
-                    ),
+            _initializationError.value = null
+            initializeLocked()
+        }
+    }
+
+    override suspend fun resetDatabase(localeTag: String) {
+        mutex.withLock {
+            _session.value = null
+            _initializationError.value = null
+            try {
+                withContext(Dispatchers.IO) {
+                    runCatching { productionDatabase?.close() }
+                    productionDatabase = null
+                    EncryptedDatabaseFactory(context).deleteDatabaseAndKey()
+                }
+                val next = productionSession()
+                _initializationError.value = null
+                _session.value = next
+                processStartupRecurrences(next)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                _initializationError.value = DatabaseInitializationError(
+                    message = error.message.orEmpty(),
+                    keyUnavailable = error is DatabaseKeyUnavailableException,
                 )
             }
-            _session.value = next
-            processStartupRecurrences(next)
         }
     }
 
@@ -62,6 +85,41 @@ private class ReleaseFinanceSessionProvider(
                 current
             }
         }
+    }
+
+    private suspend fun initializeLocked() {
+        if (_session.value != null) return
+        try {
+            val next = productionSession()
+            _initializationError.value = null
+            _session.value = next
+            processStartupRecurrences(next)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            _initializationError.value = DatabaseInitializationError(
+                message = error.message.orEmpty(),
+                keyUnavailable = error is DatabaseKeyUnavailableException,
+            )
+        }
+    }
+
+    private suspend fun productionSession(): FinanceSession = withContext(Dispatchers.IO) {
+        val database = productionDatabase ?: EncryptedDatabaseFactory(context).open().also {
+            productionDatabase = it
+        }
+        val repository = FinanceRepository(database)
+        FinanceSession(
+            id = ++nextSessionId,
+            repository = repository,
+            isDemo = false,
+            initialDashboardMonth = YearMonth.now().toString(),
+            backupService = DenaroBackupService(
+                database,
+                installedAppVersion(context),
+                context.cacheDir,
+            ),
+        )
     }
 
     private fun processStartupRecurrences(initialSession: FinanceSession) {

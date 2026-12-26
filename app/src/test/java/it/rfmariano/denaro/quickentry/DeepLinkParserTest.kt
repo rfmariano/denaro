@@ -137,19 +137,48 @@ class DeepLinkParserTest {
             DeepLinkParser.parseUriString("denaro://expense?date=0001-01-01")?.prefill?.occurredAtMillis,
         )
         assertNull(
+            DeepLinkParser.parseUriString(
+                "denaro://expense?date=1900-01-01",
+                nowMillis = fixedNowMillis,
+                zoneId = ZoneOffset.UTC,
+            )?.prefill?.occurredAtMillis,
+        )
+        assertNull(
+            DeepLinkParser.parseUriString(
+                "denaro://expense?date=1969-12-31",
+                nowMillis = fixedNowMillis,
+                zoneId = ZoneOffset.UTC,
+            )?.prefill?.occurredAtMillis,
+        )
+        assertNull(
             DeepLinkParser.parseUriString("denaro://expense?date=2101-01-01")?.prefill?.occurredAtMillis,
         )
         assertEquals(
-            LocalDate.of(1900, 1, 1),
+            LocalDate.of(1970, 1, 1),
             Instant.ofEpochMilli(
                 requireNotNull(
                     DeepLinkParser.parseUriString(
-                        "denaro://expense?date=1900-01-01",
+                        "denaro://expense?date=1970-01-01",
                         nowMillis = fixedNowMillis,
                         zoneId = ZoneOffset.UTC,
                     )?.prefill?.occurredAtMillis,
                 ),
             ).atZone(ZoneOffset.UTC).toLocalDate(),
+        )
+        assertEquals(
+            0L,
+            DeepLinkParser.parseUriString(
+                "denaro://expense?date=1970-01-01&scheduled=true",
+                nowMillis = fixedNowMillis,
+                zoneId = ZoneOffset.UTC,
+            )?.prefill?.occurredAtMillis,
+        )
+        assertNull(
+            DeepLinkParser.parseUriString(
+                "denaro://expense?date=1970-01-01&scheduled=true",
+                nowMillis = fixedNowMillis,
+                zoneId = ZoneOffset.ofHours(2),
+            )?.prefill?.occurredAtMillis,
         )
     }
 

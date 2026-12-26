@@ -4,6 +4,8 @@ import android.util.Base64
 import androidx.room.withTransaction
 import it.rfmariano.denaro.data.finance.CurrencyCatalog
 import it.rfmariano.denaro.data.finance.Money
+import it.rfmariano.denaro.data.finance.RecurrenceCalculator
+import it.rfmariano.denaro.data.finance.RecurrenceProcessor
 import it.rfmariano.denaro.data.local.AccountEntity
 import it.rfmariano.denaro.data.local.BalanceAdjustmentEntity
 import it.rfmariano.denaro.data.local.BudgetEntity
@@ -19,21 +21,23 @@ import it.rfmariano.denaro.data.local.TransactionEntity
 import it.rfmariano.denaro.data.local.TransactionType
 import it.rfmariano.denaro.data.local.TransferEntity
 import it.rfmariano.denaro.data.local.clearFinanceRecords
+import it.rfmariano.denaro.data.local.clearLegacyImports
+import it.rfmariano.denaro.data.local.compactAndTruncateWal
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.zip.GZIPInputStream
@@ -117,8 +121,7 @@ class DenaroBackupService(
 
     suspend fun inspect(input: InputStream, password: CharArray?): BackupInspection {
         val decoded = readEnvelope(input, password)
-        validate(decoded.payload)
-        val upgraded = decoded.payload.upgradedToCurrentVersion()
+        val upgraded = validateAndUpgradeBackupPayload(decoded.payload, now())
         val current = database.withTransaction { snapshot() }
         return BackupInspection(
             preview = upgraded.preview(decoded.protection),
@@ -139,8 +142,7 @@ class DenaroBackupService(
         if (!MessageDigest.isEqual(expectedDigest, decoded.contentDigest)) {
             throw BackupException.InvalidBackup("The backup changed after it was inspected")
         }
-        validate(decoded.payload)
-        val payload = decoded.payload.upgradedToCurrentVersion()
+        val payload = validateAndUpgradeBackupPayload(decoded.payload, now())
         database.withTransaction {
             database.clearFinanceRecords()
             val dao = database.backupDao()
@@ -180,7 +182,11 @@ class DenaroBackupService(
     }
 
     suspend fun eraseFinanceData() {
-        database.withTransaction { database.clearFinanceRecords() }
+        database.withTransaction {
+            database.clearFinanceRecords()
+            database.clearLegacyImports()
+        }
+        database.compactAndTruncateWal()
     }
 
     private suspend fun snapshot(): BackupPayload {
@@ -256,34 +262,36 @@ class DenaroBackupService(
                 val header = runCatching {
                     json.decodeFromString<BackupHeader>(headerBytes.toString(Charsets.UTF_8))
                 }.getOrElse { throw BackupException.InvalidBackup("Invalid backup header", it) }
-                if (header.envelopeVersion > ENVELOPE_VERSION) {
-                    throw BackupException.UnsupportedVersion(header.envelopeVersion)
-                }
-                val protection = runCatching { BackupProtection.valueOf(header.protection) }
-                    .getOrElse { throw BackupException.InvalidBackup("Unsupported backup protection") }
+                val protection = validateBackupHeader(header)
                 if (protection == BackupProtection.PASSWORD && password == null) {
                     throw BackupException.PasswordRequired()
                 }
-                val compressedFile = decodeStoredPayloadToFile(
-                    data = data,
-                    protection = protection,
-                    password = password,
-                    header = header,
-                    headerBytes = headerBytes,
-                )
-                try {
-                    val payload = runCatching {
-                        FileInputStream(compressedFile).buffered().use {
+                val stored = LimitedInputStream(data, MAX_STORED_PAYLOAD_BYTES)
+                val compressedBytes = when (protection) {
+                    BackupProtection.NONE -> readAndVerifyPlain(stored, header)
+                    BackupProtection.PASSWORD -> decryptInMemory(
+                        stored,
+                        requireNotNull(password),
+                        header,
+                        headerBytes,
+                    )
+                }
+                val payload = try {
+                    runCatching {
+                        ByteArrayInputStream(compressedBytes).use {
                             decodePayload(it, MAX_UNCOMPRESSED_BYTES, json)
                         }
-                    }.getOrElse { throw BackupException.InvalidBackup("Invalid backup data", it) }
-                    if (payload.schemaVersion > PAYLOAD_VERSION) {
-                        throw BackupException.UnsupportedVersion(payload.schemaVersion)
+                    }.getOrElse { error ->
+                        if (error is BackupException) throw error
+                        throw BackupException.InvalidBackup("Invalid backup data", error)
                     }
-                    return DecodedBackup(protection, payload, contentDigest.digest())
                 } finally {
-                    compressedFile.delete()
+                    compressedBytes.fill(0)
                 }
+                if (payload.schemaVersion > PAYLOAD_VERSION) {
+                    throw BackupException.UnsupportedVersion(payload.schemaVersion)
+                }
+                return DecodedBackup(protection, payload, contentDigest.digest())
             }
         } catch (error: BackupException) {
             throw error
@@ -292,43 +300,14 @@ class DenaroBackupService(
         }
     }
 
-    private fun decodeStoredPayloadToFile(
-        data: InputStream,
-        protection: BackupProtection,
-        password: CharArray?,
-        header: BackupHeader,
-        headerBytes: ByteArray,
-    ): File {
-        val outputFile = BackupTemporaryFiles.createRestore(cacheDirectory)
-        try {
-            val stored = LimitedInputStream(data, MAX_STORED_PAYLOAD_BYTES)
-            FileOutputStream(outputFile).buffered().use { output ->
-                when (protection) {
-                    BackupProtection.NONE -> copyAndVerifyPlain(stored, output, header)
-                    BackupProtection.PASSWORD -> decryptTo(
-                        stored,
-                        output,
-                        requireNotNull(password),
-                        header,
-                        headerBytes,
-                    )
-                }
-            }
-            return outputFile
-        } catch (error: Throwable) {
-            outputFile.delete()
-            throw error
-        }
-    }
-
-    private fun copyAndVerifyPlain(
+    private fun readAndVerifyPlain(
         input: InputStream,
-        output: OutputStream,
         header: BackupHeader,
-    ) {
+    ): ByteArray {
         val expected = header.checksum?.decodeBase64()
             ?: throw BackupException.InvalidBackup("Missing backup checksum")
         val digest = MessageDigest.getInstance("SHA-256")
+        val output = ByteArrayOutputStream()
         copyInChunks(input) { bytes, count ->
             digest.update(bytes, 0, count)
             output.write(bytes, 0, count)
@@ -336,15 +315,15 @@ class DenaroBackupService(
         if (!MessageDigest.isEqual(expected, digest.digest())) {
             throw BackupException.InvalidBackup("The backup is damaged")
         }
+        return output.toByteArray()
     }
 
-    private fun decryptTo(
+    private fun decryptInMemory(
         input: InputStream,
-        output: OutputStream,
         password: CharArray,
         header: BackupHeader,
         headerBytes: ByteArray,
-    ) {
+    ): ByteArray {
         val salt = header.salt?.decodeBase64()
             ?: throw BackupException.InvalidBackup("Missing encryption salt")
         val iv = header.iv?.decodeBase64()
@@ -352,155 +331,37 @@ class DenaroBackupService(
         if (header.iterations != PBKDF2_ITERATIONS || salt.size != SALT_BYTES || iv.size != IV_BYTES) {
             throw BackupException.InvalidBackup("Unsupported encryption parameters")
         }
+        val output = ZeroableByteArrayOutputStream()
         try {
             val cipher = Cipher.getInstance(AES_GCM).apply {
                 init(
                     Cipher.DECRYPT_MODE,
                     deriveKey(password, salt),
-                    GCMParameterSpec(GCM_TAG_BITS, iv)
+                    GCMParameterSpec(GCM_TAG_BITS, iv),
                 )
                 updateAAD(headerBytes)
             }
             copyInChunks(input) { bytes, count ->
-                cipher.update(bytes, 0, count)?.let(output::write)
+                val chunk = cipher.update(bytes, 0, count)
+                if (chunk != null) {
+                    try {
+                        output.write(chunk)
+                    } finally {
+                        chunk.fill(0)
+                    }
+                }
             }
-            output.write(cipher.doFinal())
+            val finalBlock = cipher.doFinal()
+            try {
+                output.write(finalBlock)
+            } finally {
+                finalBlock.fill(0)
+            }
+            return output.toByteArray()
         } catch (error: AEADBadTagException) {
             throw BackupException.AuthenticationFailed(error)
-        }
-    }
-
-    private fun validate(payload: BackupPayload) {
-        if (payload.schemaVersion !in LEGACY_PAYLOAD_VERSION..PAYLOAD_VERSION) {
-            throw BackupException.InvalidBackup("Unsupported backup data version")
-        }
-
-        val counts = payload.counts()
-        if (counts.total > MAX_RECORDS) throw BackupException.InvalidBackup("Backup contains too many records")
-        if (payload.createdAt < 0L || payload.appVersion.isBlank()) invalid("Invalid backup metadata")
-        val accountIds = uniqueIds("account", payload.accounts.map { it.id })
-        val categoryIds = uniqueIds("category", payload.categories.map { it.id })
-        val ruleIds = uniqueIds("recurring rule", payload.recurringRules.map { it.id })
-        uniqueIds("transaction", payload.transactions.map { it.id })
-        uniqueIds("adjustment", payload.balanceAdjustments.map { it.id })
-        uniqueIds("transfer", payload.transfers.map { it.id })
-        val counterpartyIds = uniqueIds("counterparty", payload.counterparties.map { it.id })
-        val debtIds = uniqueIds("debt", payload.debts.map { it.id })
-        uniqueIds("repayment", payload.debtRepayments.map { it.id })
-
-        payload.accounts.forEach {
-            val fractionDigits = it.resolvedFractionDigits(payload.schemaVersion)
-            if (it.name.isBlank() || !CurrencyCatalog.isValid(it.currency) ||
-                !Money.isValidFractionDigits(fractionDigits)
-            ) {
-                invalid("Invalid account")
-            }
-        }
-        payload.accounts.groupBy(BackupAccount::currency).forEach { (_, accounts) ->
-            if (accounts.map { it.resolvedFractionDigits(payload.schemaVersion) }
-                    .distinct().size > 1) {
-                invalid("Accounts using one currency must use the same fraction digits")
-            }
-        }
-        val accountsById = payload.accounts.associateBy { it.id }
-        val categoriesById = payload.categories.associateBy { it.id }
-        payload.categories.forEach {
-            parseTransactionType(it.type)
-            if (it.name.isBlank() || it.parentId != null && it.parentId !in categoryIds) invalid("Invalid category")
-            if (it.parentId != null && categoriesById[it.parentId]?.type != it.type) invalid("Invalid category hierarchy")
-            if (it.parentId != null && categoriesById[it.parentId]?.parentId != null) invalid("Invalid category hierarchy")
-        }
-        payload.recurringRules.forEach {
-            val type = parseTransactionType(it.transactionType)
-            if (it.accountId !in accountIds || it.categoryId != null && it.categoryId !in categoryIds) invalid(
-                "Invalid recurring rule"
-            )
-            if (it.categoryId != null && categoriesById[it.categoryId]?.type != type.name) invalid("Invalid recurring category")
-            val frequency = parseFrequency(it.frequency)
-            val hasValidAnchors = when (frequency) {
-                RecurrenceFrequency.DAILY, RecurrenceFrequency.WEEKLY ->
-                    it.anchorDay == null && it.anchorMonth == null
-
-                RecurrenceFrequency.MONTHLY ->
-                    it.anchorDay in 1..31 && it.anchorMonth == null
-
-                RecurrenceFrequency.YEARLY ->
-                    it.anchorDay in 1..31 && it.anchorMonth in 1..12
-            }
-            if (!hasValidAnchors) invalid("Invalid recurring rule anchors")
-            runCatching { ZoneId.of(it.timezoneId) }.getOrElse { invalid("Invalid recurring timezone") }
-            if (it.intervalCount <= 0 || it.amountMinor <= 0 || it.nextOccurrenceAt < 0) {
-                invalid("Invalid recurring rule")
-            }
-        }
-        payload.transactions.forEach {
-            val type = parseTransactionType(it.type)
-            if (it.accountId !in accountIds || it.categoryId != null && it.categoryId !in categoryIds) invalid(
-                "Invalid transaction"
-            )
-            if (it.recurringRuleId != null && it.recurringRuleId !in ruleIds) invalid("Invalid recurring transaction")
-            if (it.categoryId != null && categoriesById[it.categoryId]?.type != type.name) invalid("Invalid transaction category")
-            validDate(it.localDate)
-            if (it.amountMinor <= 0) invalid("Invalid transaction amount")
-        }
-        payload.balanceAdjustments.forEach {
-            if (it.accountId !in accountIds) invalid("Invalid balance adjustment")
-            validDate(it.localDate)
-        }
-        payload.transfers.forEach {
-            if (it.fromAccountId !in accountIds || it.toAccountId !in accountIds || it.fromAccountId == it.toAccountId) invalid(
-                "Invalid transfer"
-            )
-            if (accountsById.getValue(it.fromAccountId).currency !=
-                accountsById.getValue(it.toAccountId).currency
-            ) invalid("Transfer accounts use different currencies")
-            validDate(it.localDate)
-            if (it.amountMinor <= 0) invalid("Invalid transfer amount")
-        }
-        payload.counterparties.forEach { if (it.name.isBlank()) invalid("Invalid counterparty") }
-        payload.debts.forEach {
-            parseDebtDirection(it.direction)
-            if (it.counterpartyId !in counterpartyIds || it.accountId !in accountIds ||
-                !CurrencyCatalog.isValid(it.currency)
-            ) invalid("Invalid debt")
-            if (accountsById.getValue(it.accountId).currency != it.currency) {
-                invalid("Debt currency does not match its account")
-            }
-            validDate(it.localDate)
-            it.dueDate?.let(::validDate)
-            if (it.principalMinor <= 0) invalid("Invalid debt amount")
-        }
-        val debtsById = payload.debts.associateBy { it.id }
-        val repaidByDebt = mutableMapOf<String, Long>()
-        payload.debtRepayments.forEach {
-            if (it.debtId !in debtIds || it.accountId !in accountIds) invalid("Invalid debt repayment")
-            val debt = debtsById.getValue(it.debtId)
-            val account = accountsById.getValue(it.accountId)
-            validDate(it.localDate)
-            if (it.amountMinor <= 0) invalid("Invalid repayment amount")
-            if (it.occurredAt < debt.openedAt) invalid("Repayment is before the debt opening")
-            if (account.currency != debt.currency) invalid("Repayment currency does not match the debt")
-            val total = try {
-                Math.addExact(repaidByDebt[it.debtId] ?: 0L, it.amountMinor)
-            } catch (_: ArithmeticException) {
-                invalid("Invalid repayment total")
-            }
-            repaidByDebt[it.debtId] = total
-        }
-
-        uniqueIds("budget", payload.budgets.map { it.id })
-        val budgetPairs = mutableSetOf<Pair<String, String>>()
-        payload.budgets.forEach {
-            if (it.categoryId !in categoryIds) invalid("Invalid budget")
-            val category = categoriesById.getValue(it.categoryId)
-            if (category.type != TransactionType.EXPENSE.name || category.parentId != null) {
-                invalid("Budget category must be a top-level expense category")
-            }
-            if (!CurrencyCatalog.isValid(it.currency)) invalid("Invalid budget currency")
-            if (it.amountMinor <= 0) invalid("Invalid budget amount")
-            if (!budgetPairs.add(it.categoryId to it.currency)) {
-                invalid("Duplicate budget for category and currency")
-            }
+        } finally {
+            output.zero()
         }
     }
 
@@ -521,10 +382,13 @@ class DenaroBackupService(
 
     private fun deriveKey(password: CharArray, salt: ByteArray): SecretKeySpec {
         val spec = PBEKeySpec(password, salt, PBKDF2_ITERATIONS, AES_KEY_BITS)
+        var encoded: ByteArray? = null
         return try {
-            SecretKeySpec(SecretKeyFactory.getInstance(PBKDF2).generateSecret(spec).encoded, "AES")
+            encoded = SecretKeyFactory.getInstance(PBKDF2).generateSecret(spec).encoded
+            SecretKeySpec(encoded, "AES")
         } finally {
             spec.clearPassword()
+            encoded?.fill(0)
         }
     }
 
@@ -532,12 +396,6 @@ class DenaroBackupService(
 
     private fun BackupPayload.preview(protection: BackupProtection) =
         BackupPreview(createdAt, appVersion, protection, counts())
-
-    private fun BackupPayload.counts() = BackupRecordCounts(
-        accounts.size, categories.size, recurringRules.size, transactions.size,
-        balanceAdjustments.size, transfers.size, counterparties.size, debts.size,
-        debtRepayments.size, budgets.size,
-    )
 
     private fun BackupPayload.sameFinanceDataAs(other: BackupPayload): Boolean =
         normalizedAccounts() == other.normalizedAccounts() &&
@@ -558,62 +416,8 @@ class DenaroBackupService(
             )
         }
 
-    private fun BackupPayload.upgradedToCurrentVersion(): BackupPayload {
-        // Only legacy v1 payloads carry fixed-scale-2 amounts. v2 and later already store
-        // amounts in each currency's natural scale, so rescaling them would corrupt data.
-        if (schemaVersion != LEGACY_PAYLOAD_VERSION) return this
-        val accountsByCurrency =
-            accounts.associate { it.currency to Money.fractionDigitsForCurrency(it.currency) }
-        val accountCurrencyById = accounts.associate { it.id to it.currency }
-        val debtCurrencyById = debts.associate { it.id to it.currency }
-        fun scaled(currency: String, value: Long): Long {
-            val target = accountsByCurrency[currency] ?: return value
-            return Money.convertMinorUnits(value, 2, target)
-        }
-        return copy(
-            schemaVersion = PAYLOAD_VERSION,
-            accounts = accounts.map { account ->
-                val target = accountsByCurrency[account.currency] ?: 2
-                account.copy(
-                    fractionDigits = target,
-                    openingBalanceMinor = scaled(account.currency, account.openingBalanceMinor),
-                )
-            },
-            transactions = transactions.map { transaction ->
-                val currency = accountCurrencyById[transaction.accountId] ?: return@map transaction
-                transaction.copy(amountMinor = scaled(currency, transaction.amountMinor))
-            },
-            transfers = transfers.map { transfer ->
-                val currency = accountCurrencyById[transfer.fromAccountId] ?: return@map transfer
-                transfer.copy(amountMinor = scaled(currency, transfer.amountMinor))
-            },
-            balanceAdjustments = balanceAdjustments.map { adjustment ->
-                val currency = accountCurrencyById[adjustment.accountId] ?: return@map adjustment
-                adjustment.copy(
-                    deltaMinor = scaled(currency, adjustment.deltaMinor),
-                    balanceBeforeMinor = scaled(currency, adjustment.balanceBeforeMinor),
-                    balanceAfterMinor = scaled(currency, adjustment.balanceAfterMinor),
-                )
-            },
-            recurringRules = recurringRules.map { rule ->
-                val currency = accountCurrencyById[rule.accountId] ?: return@map rule
-                rule.copy(amountMinor = scaled(currency, rule.amountMinor))
-            },
-            debts = debts.map { debt ->
-                debt.copy(principalMinor = scaled(debt.currency, debt.principalMinor))
-            },
-            debtRepayments = debtRepayments.map { repayment ->
-                val currency = debtCurrencyById[repayment.debtId] ?: return@map repayment
-                repayment.copy(amountMinor = scaled(currency, repayment.amountMinor))
-            },
-        )
-    }
-
     private companion object {
         val MAGIC = "DENARO_BACKUP\n".toByteArray(Charsets.US_ASCII)
-        const val ENVELOPE_VERSION = 1
-        const val LEGACY_PAYLOAD_VERSION = 1
-        const val PAYLOAD_VERSION = 3
         const val PBKDF2_ITERATIONS = 600_000
         const val SALT_BYTES = 16
         const val IV_BYTES = 12
@@ -624,9 +428,485 @@ class DenaroBackupService(
         const val MAX_HEADER_BYTES = 16 * 1024
         const val MAX_STORED_PAYLOAD_BYTES = 16 * 1024 * 1024
         const val MAX_UNCOMPRESSED_BYTES = 16 * 1024 * 1024
-        const val MAX_RECORDS = 50_000
         val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
     }
+}
+
+private const val ENVELOPE_VERSION = 1
+private const val LEGACY_PAYLOAD_VERSION = 1
+internal const val PAYLOAD_VERSION = 3
+internal const val MAX_RECORDS = 50_000
+
+private class ZeroableByteArrayOutputStream : ByteArrayOutputStream() {
+    fun zero() {
+        buf.fill(0)
+        reset()
+    }
+}
+
+private class AccountBalanceAccumulator {
+    var txIncome: Long = 0L
+    var txExpense: Long = 0L
+    var adjPositive: Long = 0L
+    var adjNegative: Long = 0L
+    var transferOut: Long = 0L
+    var transferIn: Long = 0L
+    var debtBorrowed: Long = 0L
+    var debtLent: Long = 0L
+    var repaymentLent: Long = 0L
+    var repaymentBorrowed: Long = 0L
+}
+
+internal fun validateBackupHeader(header: BackupHeader): BackupProtection {
+    if (header.envelopeVersion <= 0) {
+        invalid("Unsupported backup envelope version")
+    }
+    if (header.envelopeVersion > ENVELOPE_VERSION) {
+        throw BackupException.UnsupportedVersion(header.envelopeVersion)
+    }
+    return runCatching { BackupProtection.valueOf(header.protection) }
+        .getOrElse { invalid("Unsupported backup protection") }
+}
+
+internal fun validateAndUpgradeBackupPayload(
+    payload: BackupPayload,
+    nowMillis: Long = System.currentTimeMillis(),
+): BackupPayload {
+    validateRawStructure(payload)
+    val upgraded = try {
+        payload.upgradedToCurrentVersion()
+    } catch (error: ArithmeticException) {
+        throw BackupException.InvalidBackup(
+            "Backup contains an amount that overflows during currency conversion",
+            error,
+        )
+    }
+    validateUpgraded(upgraded, nowMillis)
+    return upgraded
+}
+
+private fun validateRawStructure(payload: BackupPayload) {
+    if (payload.schemaVersion > PAYLOAD_VERSION) {
+        throw BackupException.UnsupportedVersion(payload.schemaVersion)
+    }
+    if (payload.schemaVersion < LEGACY_PAYLOAD_VERSION) {
+        invalid("Unsupported backup data version")
+    }
+
+    val counts = payload.counts()
+    if (counts.total > MAX_RECORDS) invalid("Backup contains too many records")
+    if (payload.createdAt < 0L || payload.appVersion.isBlank()) invalid("Invalid backup metadata")
+    val accountIds = uniqueIds("account", payload.accounts.map { it.id })
+    val categoryIds = uniqueIds("category", payload.categories.map { it.id })
+    val ruleIds = uniqueIds("recurring rule", payload.recurringRules.map { it.id })
+    uniqueIds("transaction", payload.transactions.map { it.id })
+    uniqueIds("adjustment", payload.balanceAdjustments.map { it.id })
+    uniqueIds("transfer", payload.transfers.map { it.id })
+    val counterpartyIds = uniqueIds("counterparty", payload.counterparties.map { it.id })
+    val debtIds = uniqueIds("debt", payload.debts.map { it.id })
+    uniqueIds("repayment", payload.debtRepayments.map { it.id })
+    uniqueIds("budget", payload.budgets.map { it.id })
+
+    payload.accounts.forEach {
+        val fractionDigits = it.resolvedFractionDigits(payload.schemaVersion)
+        if (it.name.isBlank() || !CurrencyCatalog.isValid(it.currency) ||
+            !Money.isValidFractionDigits(fractionDigits)
+        ) {
+            invalid("Invalid account")
+        }
+        if (it.openingBalanceMinor == Long.MIN_VALUE) {
+            invalid("Invalid account opening balance")
+        }
+        if (it.savingsTargetMinor != null && it.savingsTargetMinor <= 0L) {
+            invalid("Invalid savings target")
+        }
+    }
+    payload.accounts.groupBy(BackupAccount::currency).forEach { (_, accounts) ->
+        if (accounts.map { it.resolvedFractionDigits(payload.schemaVersion) }
+                .distinct().size > 1
+        ) {
+            invalid("Accounts using one currency must use the same fraction digits")
+        }
+    }
+    val accountsById = payload.accounts.associateBy { it.id }
+    val categoriesById = payload.categories.associateBy { it.id }
+    payload.categories.forEach {
+        parseTransactionType(it.type)
+        if (it.name.isBlank() || it.parentId != null && it.parentId !in categoryIds) invalid("Invalid category")
+        if (it.parentId != null && categoriesById[it.parentId]?.type != it.type) invalid("Invalid category hierarchy")
+        if (it.parentId != null && categoriesById[it.parentId]?.parentId != null) invalid("Invalid category hierarchy")
+    }
+    payload.recurringRules.forEach {
+        val type = parseTransactionType(it.transactionType)
+        if (it.accountId !in accountIds || it.categoryId != null && it.categoryId !in categoryIds) {
+            invalid("Invalid recurring rule")
+        }
+        if (it.categoryId != null && categoriesById[it.categoryId]?.type != type.name) {
+            invalid("Invalid recurring category")
+        }
+        if (it.isActive && accountsById.getValue(it.accountId).archivedAt != null) {
+            invalid("Active recurring rule cannot belong to an archived account")
+        }
+        val frequency = parseFrequency(it.frequency)
+        val hasValidAnchors = when (frequency) {
+            RecurrenceFrequency.DAILY, RecurrenceFrequency.WEEKLY ->
+                it.anchorDay == null && it.anchorMonth == null
+
+            RecurrenceFrequency.MONTHLY ->
+                it.anchorDay in 1..31 && it.anchorMonth == null
+
+            RecurrenceFrequency.YEARLY ->
+                it.anchorDay in 1..31 && it.anchorMonth in 1..12
+        }
+        if (!hasValidAnchors) invalid("Invalid recurring rule anchors")
+        runCatching { ZoneId.of(it.timezoneId) }.getOrElse { invalid("Invalid recurring timezone") }
+        if (it.intervalCount !in 1..RecurrenceCalculator.MAX_INTERVAL_COUNT) {
+            invalid("Invalid recurring interval")
+        }
+        if (it.startAt !in RecurrenceCalculator.MIN_OCCURRENCE_EPOCH_MILLIS..RecurrenceCalculator.MAX_OCCURRENCE_EPOCH_MILLIS) {
+            invalid("Invalid recurring start date")
+        }
+        if (it.nextOccurrenceAt !in RecurrenceCalculator.MIN_OCCURRENCE_EPOCH_MILLIS..RecurrenceCalculator.MAX_OCCURRENCE_EPOCH_MILLIS) {
+            invalid("Invalid recurring next occurrence")
+        }
+        if (it.amountMinor <= 0L) {
+            invalid("Invalid recurring rule")
+        }
+    }
+    val ruleOccurrencePairs = mutableSetOf<Pair<String, String>>()
+    payload.transactions.forEach {
+        val type = parseTransactionType(it.type)
+        if (it.accountId !in accountIds || it.categoryId != null && it.categoryId !in categoryIds) {
+            invalid("Invalid transaction")
+        }
+        if (it.recurringRuleId != null && it.recurringRuleId !in ruleIds) {
+            invalid("Invalid recurring transaction")
+        }
+        if (it.recurringRuleId != null && it.occurrenceKey != null &&
+            !ruleOccurrencePairs.add(it.recurringRuleId to it.occurrenceKey)
+        ) {
+            invalid("Duplicate recurring transaction occurrence")
+        }
+        if (it.categoryId != null && categoriesById[it.categoryId]?.type != type.name) {
+            invalid("Invalid transaction category")
+        }
+        validDate(it.localDate)
+        if (it.amountMinor <= 0L) invalid("Invalid transaction amount")
+    }
+    payload.balanceAdjustments.forEach {
+        if (it.accountId !in accountIds) invalid("Invalid balance adjustment")
+        validDate(it.localDate)
+        if (it.deltaMinor == 0L || it.deltaMinor == Long.MIN_VALUE) {
+            invalid("Invalid balance adjustment amount")
+        }
+    }
+    payload.transfers.forEach {
+        if (it.fromAccountId !in accountIds || it.toAccountId !in accountIds || it.fromAccountId == it.toAccountId) {
+            invalid("Invalid transfer")
+        }
+        if (accountsById.getValue(it.fromAccountId).currency !=
+            accountsById.getValue(it.toAccountId).currency
+        ) {
+            invalid("Transfer accounts use different currencies")
+        }
+        validDate(it.localDate)
+        if (it.amountMinor <= 0L) invalid("Invalid transfer amount")
+    }
+    payload.counterparties.forEach { if (it.name.isBlank()) invalid("Invalid counterparty") }
+    payload.debts.forEach {
+        parseDebtDirection(it.direction)
+        if (it.counterpartyId !in counterpartyIds || it.accountId !in accountIds ||
+            !CurrencyCatalog.isValid(it.currency)
+        ) {
+            invalid("Invalid debt")
+        }
+        if (accountsById.getValue(it.accountId).currency != it.currency) {
+            invalid("Debt currency does not match its account")
+        }
+        validDate(it.localDate)
+        it.dueDate?.let(::validDate)
+        if (it.principalMinor <= 0L) invalid("Invalid debt amount")
+    }
+    val debtsById = payload.debts.associateBy { it.id }
+    payload.debtRepayments.forEach {
+        if (it.debtId !in debtIds || it.accountId !in accountIds) invalid("Invalid debt repayment")
+        val debt = debtsById.getValue(it.debtId)
+        val account = accountsById.getValue(it.accountId)
+        validDate(it.localDate)
+        if (it.amountMinor <= 0L) invalid("Invalid repayment amount")
+        if (it.occurredAt < debt.openedAt) invalid("Repayment is before the debt opening")
+        if (account.currency != debt.currency) invalid("Repayment currency does not match the debt")
+    }
+
+    val budgetPairs = mutableSetOf<Pair<String, String>>()
+    payload.budgets.forEach {
+        if (it.categoryId !in categoryIds) invalid("Invalid budget")
+        val category = categoriesById.getValue(it.categoryId)
+        if (category.type != TransactionType.EXPENSE.name || category.parentId != null) {
+            invalid("Budget category must be a top-level expense category")
+        }
+        if (!CurrencyCatalog.isValid(it.currency)) invalid("Invalid budget currency")
+        if (it.amountMinor <= 0L) invalid("Invalid budget amount")
+        if (!budgetPairs.add(it.categoryId to it.currency)) {
+            invalid("Duplicate budget for category and currency")
+        }
+    }
+}
+
+private fun validateUpgraded(payload: BackupPayload, nowMillis: Long) {
+    val accountsById = payload.accounts.associateBy { it.id }
+    val debtsById = payload.debts.associateBy { it.id }
+
+    payload.accounts.forEach {
+        if (it.openingBalanceMinor == Long.MIN_VALUE) invalid("Invalid account opening balance")
+        if (it.savingsTargetMinor != null && it.savingsTargetMinor <= 0L) {
+            invalid("Invalid savings target")
+        }
+    }
+    payload.recurringRules.forEach {
+        if (it.amountMinor <= 0L) invalid("Invalid recurring rule amount")
+    }
+    payload.transactions.forEach {
+        if (it.amountMinor <= 0L) invalid("Invalid transaction amount")
+    }
+    payload.balanceAdjustments.forEach {
+        if (it.deltaMinor == 0L || it.deltaMinor == Long.MIN_VALUE) {
+            invalid("Invalid balance adjustment amount")
+        }
+    }
+    payload.transfers.forEach {
+        if (it.amountMinor <= 0L) invalid("Invalid transfer amount")
+    }
+    payload.debts.forEach {
+        if (it.principalMinor <= 0L) invalid("Invalid debt amount")
+    }
+    payload.debtRepayments.forEach {
+        if (it.amountMinor <= 0L) invalid("Invalid repayment amount")
+    }
+    payload.budgets.forEach {
+        if (it.amountMinor <= 0L) invalid("Invalid budget amount")
+    }
+
+    val repaidByDebt = mutableMapOf<String, Long>()
+    payload.debtRepayments.forEach { repayment ->
+        repaidByDebt[repayment.debtId] = try {
+            Math.addExact(repaidByDebt[repayment.debtId] ?: 0L, repayment.amountMinor)
+        } catch (error: ArithmeticException) {
+            throw BackupException.InvalidBackup("Invalid repayment total", error)
+        }
+    }
+
+    val accumulators = payload.accounts.associate { it.id to AccountBalanceAccumulator() }
+    val dashboardCurrencyMonthTypeSums = mutableMapOf<Triple<String, String, String>, Long>()
+    try {
+        payload.transactions.forEach { tx ->
+            val acc = accumulators.getValue(tx.accountId)
+            if (tx.type == TransactionType.INCOME.name) {
+                acc.txIncome = Math.addExact(acc.txIncome, tx.amountMinor)
+            } else {
+                acc.txExpense = Math.addExact(acc.txExpense, tx.amountMinor)
+                Math.negateExact(acc.txExpense)
+            }
+            val currency = accountsById.getValue(tx.accountId).currency
+            val month = tx.localDate.take(7)
+            val key = Triple(currency, month, tx.type)
+            dashboardCurrencyMonthTypeSums[key] = Math.addExact(
+                dashboardCurrencyMonthTypeSums[key] ?: 0L,
+                tx.amountMinor,
+            )
+        }
+        payload.balanceAdjustments.forEach { adj ->
+            val acc = accumulators.getValue(adj.accountId)
+            if (adj.deltaMinor > 0L) {
+                acc.adjPositive = Math.addExact(acc.adjPositive, adj.deltaMinor)
+            } else {
+                acc.adjNegative = Math.addExact(acc.adjNegative, adj.deltaMinor)
+            }
+        }
+        payload.transfers.forEach { transfer ->
+            val fromAcc = accumulators.getValue(transfer.fromAccountId)
+            fromAcc.transferOut = Math.addExact(fromAcc.transferOut, transfer.amountMinor)
+            Math.negateExact(fromAcc.transferOut)
+            val toAcc = accumulators.getValue(transfer.toAccountId)
+            toAcc.transferIn = Math.addExact(toAcc.transferIn, transfer.amountMinor)
+        }
+        payload.debts.forEach { debt ->
+            val acc = accumulators.getValue(debt.accountId)
+            if (debt.direction == DebtDirection.BORROWED.name) {
+                acc.debtBorrowed = Math.addExact(acc.debtBorrowed, debt.principalMinor)
+            } else {
+                acc.debtLent = Math.addExact(acc.debtLent, debt.principalMinor)
+                Math.negateExact(acc.debtLent)
+            }
+        }
+        payload.debtRepayments.forEach { repayment ->
+            val debt = debtsById.getValue(repayment.debtId)
+            val acc = accumulators.getValue(repayment.accountId)
+            if (debt.direction == DebtDirection.BORROWED.name) {
+                acc.repaymentBorrowed = Math.addExact(acc.repaymentBorrowed, repayment.amountMinor)
+                Math.negateExact(acc.repaymentBorrowed)
+            } else {
+                acc.repaymentLent = Math.addExact(acc.repaymentLent, repayment.amountMinor)
+            }
+        }
+
+        val existingRuleOccurrences = payload.transactions
+            .mapNotNullTo(mutableSetOf()) { tx ->
+                if (tx.recurringRuleId != null && tx.occurrenceKey != null) {
+                    tx.recurringRuleId to tx.occurrenceKey
+                } else {
+                    null
+                }
+            }
+        val counts = payload.counts()
+        val maxAllowedDueOccurrences = minOf(
+            RecurrenceProcessor.MAX_TOTAL_OCCURRENCES_PER_PASS,
+            MAX_RECORDS - counts.total,
+        )
+        val effectiveNow = minOf(nowMillis, RecurrenceCalculator.MAX_OCCURRENCE_EPOCH_MILLIS)
+        var totalDueOccurrences = 0
+        payload.recurringRules.forEach { backupRule ->
+            if (!backupRule.isActive || backupRule.nextOccurrenceAt > effectiveNow) return@forEach
+            val entity = backupRule.toEntity()
+            val zoneId = ZoneId.of(entity.timezoneId)
+            val currency = accountsById.getValue(entity.accountId).currency
+            val acc = accumulators.getValue(entity.accountId)
+            var occurrenceAt = entity.nextOccurrenceAt
+            while (occurrenceAt <= effectiveNow) {
+                totalDueOccurrences++
+                if (totalDueOccurrences > maxAllowedDueOccurrences) {
+                    invalid("Backup contains too many due recurring transactions")
+                }
+                val pair = entity.id to occurrenceAt.toString()
+                if (existingRuleOccurrences.add(pair)) {
+                    if (entity.transactionType == TransactionType.INCOME) {
+                        acc.txIncome = Math.addExact(acc.txIncome, entity.amountMinor)
+                    } else {
+                        acc.txExpense = Math.addExact(acc.txExpense, entity.amountMinor)
+                        Math.negateExact(acc.txExpense)
+                    }
+                    val month = Instant.ofEpochMilli(occurrenceAt)
+                        .atZone(zoneId)
+                        .toLocalDate()
+                        .toString()
+                        .take(7)
+                    val key = Triple(currency, month, entity.transactionType.name)
+                    dashboardCurrencyMonthTypeSums[key] = Math.addExact(
+                        dashboardCurrencyMonthTypeSums[key] ?: 0L,
+                        entity.amountMinor,
+                    )
+                }
+                val next = try {
+                    RecurrenceCalculator.nextOccurrence(entity, occurrenceAt)
+                } catch (error: IllegalArgumentException) {
+                    throw BackupException.InvalidBackup("Recurring rule overflows valid dates", error)
+                }
+                if (next <= occurrenceAt) {
+                    invalid("Recurring rule does not advance")
+                }
+                if (next > RecurrenceCalculator.MAX_OCCURRENCE_EPOCH_MILLIS) break
+                occurrenceAt = next
+            }
+        }
+
+        payload.accounts.forEach { account ->
+            val acc = accumulators.getValue(account.id)
+            val txSigned = Math.subtractExact(acc.txIncome, acc.txExpense)
+            val adjSigned = Math.addExact(acc.adjPositive, acc.adjNegative)
+            val transferOutSigned = Math.negateExact(acc.transferOut)
+            val transferInSigned = acc.transferIn
+            val debtSigned = Math.subtractExact(acc.debtBorrowed, acc.debtLent)
+            val repaymentSigned = Math.subtractExact(acc.repaymentLent, acc.repaymentBorrowed)
+
+            // Verify sequential additions performed by ACCOUNT_WITH_BALANCE_QUERY.
+            var running = account.openingBalanceMinor
+            running = Math.addExact(running, txSigned)
+            running = Math.addExact(running, adjSigned)
+            running = Math.addExact(running, transferOutSigned)
+            running = Math.addExact(running, transferInSigned)
+            running = Math.addExact(running, debtSigned)
+            Math.addExact(running, repaymentSigned)
+
+            // Verify UNION ALL partial/total movement sums performed by account_balances view.
+            var totalPositive = acc.txIncome
+            totalPositive = Math.addExact(totalPositive, acc.adjPositive)
+            totalPositive = Math.addExact(totalPositive, acc.transferIn)
+            totalPositive = Math.addExact(totalPositive, acc.debtBorrowed)
+            totalPositive = Math.addExact(totalPositive, acc.repaymentLent)
+
+            var totalNegative = Math.negateExact(acc.txExpense)
+            totalNegative = Math.addExact(totalNegative, acc.adjNegative)
+            totalNegative = Math.addExact(totalNegative, transferOutSigned)
+            totalNegative = Math.addExact(totalNegative, Math.negateExact(acc.debtLent))
+            totalNegative = Math.addExact(totalNegative, Math.negateExact(acc.repaymentBorrowed))
+
+            val combinedMovements = Math.addExact(totalPositive, totalNegative)
+            Math.addExact(account.openingBalanceMinor, combinedMovements)
+        }
+    } catch (error: ArithmeticException) {
+        throw BackupException.InvalidBackup("Account balance overflow", error)
+    }
+}
+
+private fun BackupPayload.counts() = BackupRecordCounts(
+    accounts.size, categories.size, recurringRules.size, transactions.size,
+    balanceAdjustments.size, transfers.size, counterparties.size, debts.size,
+    debtRepayments.size, budgets.size,
+)
+
+private fun BackupPayload.upgradedToCurrentVersion(): BackupPayload {
+    // Only legacy v1 payloads carry fixed-scale-2 amounts. v2 and later already store
+    // amounts in each currency's natural scale, so rescaling them would corrupt data.
+    if (schemaVersion != LEGACY_PAYLOAD_VERSION) return this
+    val accountsByCurrency =
+        accounts.associate { it.currency to Money.fractionDigitsForCurrency(it.currency) }
+    val accountCurrencyById = accounts.associate { it.id to it.currency }
+    val debtCurrencyById = debts.associate { it.id to it.currency }
+    fun scaled(currency: String, value: Long): Long {
+        val target = accountsByCurrency[currency] ?: Money.fractionDigitsForCurrency(currency)
+        return Money.convertMinorUnits(value, 2, target)
+    }
+    return copy(
+        schemaVersion = PAYLOAD_VERSION,
+        accounts = accounts.map { account ->
+            val target = accountsByCurrency[account.currency] ?: 2
+            account.copy(
+                fractionDigits = target,
+                openingBalanceMinor = scaled(account.currency, account.openingBalanceMinor),
+                savingsTargetMinor = account.savingsTargetMinor?.let { scaled(account.currency, it) },
+            )
+        },
+        transactions = transactions.map { transaction ->
+            val currency = accountCurrencyById[transaction.accountId] ?: return@map transaction
+            transaction.copy(amountMinor = scaled(currency, transaction.amountMinor))
+        },
+        transfers = transfers.map { transfer ->
+            val currency = accountCurrencyById[transfer.fromAccountId] ?: return@map transfer
+            transfer.copy(amountMinor = scaled(currency, transfer.amountMinor))
+        },
+        balanceAdjustments = balanceAdjustments.map { adjustment ->
+            val currency = accountCurrencyById[adjustment.accountId] ?: return@map adjustment
+            adjustment.copy(
+                deltaMinor = scaled(currency, adjustment.deltaMinor),
+                balanceBeforeMinor = scaled(currency, adjustment.balanceBeforeMinor),
+                balanceAfterMinor = scaled(currency, adjustment.balanceAfterMinor),
+            )
+        },
+        recurringRules = recurringRules.map { rule ->
+            val currency = accountCurrencyById[rule.accountId] ?: return@map rule
+            rule.copy(amountMinor = scaled(currency, rule.amountMinor))
+        },
+        debts = debts.map { debt ->
+            debt.copy(principalMinor = scaled(debt.currency, debt.principalMinor))
+        },
+        debtRepayments = debtRepayments.map { repayment ->
+            val currency = debtCurrencyById[repayment.debtId] ?: return@map repayment
+            repayment.copy(amountMinor = scaled(currency, repayment.amountMinor))
+        },
+        budgets = budgets.map { budget ->
+            budget.copy(amountMinor = scaled(budget.currency, budget.amountMinor))
+        },
+    )
 }
 
 private data class DecodedBackup(
@@ -636,7 +916,7 @@ private data class DecodedBackup(
 )
 
 @Serializable
-private data class BackupHeader(
+internal data class BackupHeader(
     val envelopeVersion: Int = 1,
     val protection: String,
     val iterations: Int? = null,
@@ -646,7 +926,7 @@ private data class BackupHeader(
 )
 
 @Serializable
-private data class BackupPayload(
+internal data class BackupPayload(
     val schemaVersion: Int = 1,
     val createdAt: Long,
     val appVersion: String,
@@ -663,7 +943,7 @@ private data class BackupPayload(
 )
 
 @Serializable
-private data class BackupAccount(
+internal data class BackupAccount(
     val id: String,
     val name: String,
     val description: String?,
@@ -711,7 +991,7 @@ private data class BackupAccount(
 }
 
 @Serializable
-private data class BackupCategory(
+internal data class BackupCategory(
     val id: String,
     val type: String,
     val parentId: String?,
@@ -753,7 +1033,7 @@ private data class BackupCategory(
 }
 
 @Serializable
-private data class BackupRecurringRule(
+internal data class BackupRecurringRule(
     val id: String,
     val accountId: String,
     val categoryId: String?,
@@ -816,7 +1096,7 @@ private data class BackupRecurringRule(
 }
 
 @Serializable
-private data class BackupTransaction(
+internal data class BackupTransaction(
     val id: String, val accountId: String, val recurringRuleId: String?, val categoryId: String?,
     val occurrenceKey: String?, val amountMinor: Long, val type: String, val occurredAt: Long,
     val localDate: String, val description: String?, val createdAt: Long, val updatedAt: Long,
@@ -855,7 +1135,7 @@ private data class BackupTransaction(
 }
 
 @Serializable
-private data class BackupBalanceAdjustment(
+internal data class BackupBalanceAdjustment(
     val id: String, val accountId: String, val deltaMinor: Long, val balanceBeforeMinor: Long,
     val balanceAfterMinor: Long, val occurredAt: Long, val localDate: String, val createdAt: Long,
 ) {
@@ -885,7 +1165,7 @@ private data class BackupBalanceAdjustment(
 }
 
 @Serializable
-private data class BackupTransfer(
+internal data class BackupTransfer(
     val id: String, val fromAccountId: String, val toAccountId: String, val amountMinor: Long,
     val occurredAt: Long, val localDate: String, val description: String?, val createdAt: Long,
     val updatedAt: Long,
@@ -918,7 +1198,7 @@ private data class BackupTransfer(
 }
 
 @Serializable
-private data class BackupCounterparty(
+internal data class BackupCounterparty(
     val id: String, val name: String, val note: String?, val archivedAt: Long?, val createdAt: Long,
     val updatedAt: Long,
 ) {
@@ -931,7 +1211,7 @@ private data class BackupCounterparty(
 }
 
 @Serializable
-private data class BackupDebt(
+internal data class BackupDebt(
     val id: String, val counterpartyId: String, val accountId: String, val direction: String,
     val principalMinor: Long, val currency: String, val openedAt: Long, val localDate: String,
     val dueDate: String?, val note: String?, val createdAt: Long, val updatedAt: Long,
@@ -970,7 +1250,7 @@ private data class BackupDebt(
 }
 
 @Serializable
-private data class BackupDebtRepayment(
+internal data class BackupDebtRepayment(
     val id: String, val debtId: String, val accountId: String, val amountMinor: Long,
     val occurredAt: Long, val localDate: String, val note: String?, val createdAt: Long,
     val updatedAt: Long,
@@ -1006,7 +1286,7 @@ private fun parseTransactionType(value: String) = runCatching { TransactionType.
     .getOrElse { invalid("Invalid transaction type") }
 
 @Serializable
-private data class BackupBudget(
+internal data class BackupBudget(
     val id: String,
     val categoryId: String,
     val currency: String,
@@ -1121,10 +1401,14 @@ internal class LimitedInputStream(
 
 private inline fun copyInChunks(input: InputStream, consume: (ByteArray, Int) -> Unit) {
     val buffer = ByteArray(16 * 1024)
-    while (true) {
-        val count = input.read(buffer)
-        if (count < 0) break
-        consume(buffer, count)
+    try {
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            consume(buffer, count)
+        }
+    } finally {
+        buffer.fill(0)
     }
 }
 

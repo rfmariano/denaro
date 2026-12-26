@@ -58,6 +58,52 @@ class MainActivityStartupTest {
         )
     }
 
+    @Test
+    fun splashDismissesImmediatelyToShowDatabaseInitializationError() {
+        assertFalse(
+            shouldKeepSplashVisible(
+                migrationResult = MigrationResult.NotNeeded,
+                hasFinanceSession = false,
+                hasInitializationError = true,
+            ),
+        )
+        assertFalse(
+            shouldKeepSplashVisible(
+                migrationResult = null,
+                hasFinanceSession = false,
+                hasInitializationError = true,
+            ),
+        )
+    }
+
+    @Test
+    fun appDataInitializationIsGatedBehindAppLock() {
+        assertFalse(
+            shouldInitializeAppData(
+                appLockEnabled = true,
+                processUnlocked = false,
+            ),
+        )
+        assertTrue(
+            shouldInitializeAppData(
+                appLockEnabled = true,
+                processUnlocked = true,
+            ),
+        )
+        assertTrue(
+            shouldInitializeAppData(
+                appLockEnabled = false,
+                processUnlocked = false,
+            ),
+        )
+        assertTrue(
+            shouldInitializeAppData(
+                appLockEnabled = false,
+                processUnlocked = true,
+            ),
+        )
+    }
+
     private fun successfulMigration() = MigrationResult.Success(
         accountCount = 0,
         transactionCount = 0,

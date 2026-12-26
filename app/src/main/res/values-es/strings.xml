@@ -387,4 +387,15 @@
     <string name="first_entry_hint_description">Toca + abajo para añadir un gasto, ingreso, transferencia o deuda.</string>
     <string name="first_entry_hint_action">Añadir gasto</string>
     <string name="dismiss">Descartar</string>
+    <string name="screen_security_required_by_app_lock">Permanece activa mientras el bloqueo de la app está activado</string>
+    <string name="database_recovery_title">No se pudo abrir la base de datos cifrada</string>
+    <string name="database_recovery_key_unavailable_description">Denaro no pudo acceder a la clave de cifrado de tu base de datos local en Android Keystore. Puedes reintentar, restaurar desde una copia de seguridad .denaro o restablecer la base de datos cifrada local.</string>
+    <string name="database_recovery_description">Denaro no pudo abrir tu base de datos cifrada local. Puedes reintentar, restaurar desde una copia de seguridad .denaro o restablecer la base de datos cifrada local.</string>
+    <string name="database_recovery_restore_backup">Restaurar desde copia de seguridad</string>
+    <string name="database_recovery_reset_database">Restablecer base de datos cifrada</string>
+    <string name="database_recovery_restore_confirm_title">¿Borrar la base de datos ilegible y restaurar?</string>
+    <string name="database_recovery_restore_confirm_message">Esto elimina permanentemente la base de datos local ilegible y su clave, crea una nueva base de datos cifrada y abre la restauración desde una copia de seguridad .denaro.</string>
+    <string name="database_recovery_reset_confirm_title">¿Restablecer la base de datos cifrada?</string>
+    <string name="database_recovery_reset_confirm_message">Esto elimina permanentemente la base de datos local ilegible y su clave de cifrado para empezar de cero. Se perderán todos los registros locales sin copia de seguridad.</string>
+    <string name="database_recovery_reset_confirm_action">Restablecer base de datos</string>
 </resources>

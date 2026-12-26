@@ -48,6 +48,11 @@ class ProcessUnlockSession(appLockEnabledAtProcessStart: Boolean) {
         _unlocked.value = true
     }
 
+    fun lock() {
+        _unlocked.value = false
+        backgroundedAtElapsedRealtimeMillis = null
+    }
+
     fun onAppBackgrounded(elapsedRealtimeMillis: Long) {
         backgroundedAtElapsedRealtimeMillis = elapsedRealtimeMillis
     }

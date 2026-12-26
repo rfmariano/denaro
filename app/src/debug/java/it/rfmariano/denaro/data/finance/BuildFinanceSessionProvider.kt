@@ -19,6 +19,7 @@ import it.rfmariano.denaro.data.local.TransactionEntity
 import it.rfmariano.denaro.data.local.TransactionType
 import it.rfmariano.denaro.data.local.TransferEntity
 import it.rfmariano.denaro.data.local.clearFinanceRecords
+import it.rfmariano.denaro.data.security.DatabaseKeyUnavailableException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,24 +50,83 @@ internal class DebugFinanceSessionProvider(
     private val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     private val mutex = Mutex()
     private val _session = MutableStateFlow<FinanceSession?>(null)
+    private val _initializationError = MutableStateFlow<DatabaseInitializationError?>(null)
     private var nextSessionId = 0L
     private var productionDatabase: DenaroDatabase? = null
     private var demoDatabase: DenaroDatabase? = null
 
     override val session: StateFlow<FinanceSession?> = _session.asStateFlow()
+    override val initializationError: StateFlow<DatabaseInitializationError?> =
+        _initializationError.asStateFlow()
 
     override suspend fun initialize(localeTag: String) {
         mutex.withLock {
+            initializeLocked(localeTag)
+        }
+    }
+
+    override suspend fun retryInitialization(localeTag: String) {
+        mutex.withLock {
             if (_session.value != null) return
-            val demoRequested = preferences.getBoolean(KEY_DEMO_ENABLED, false)
-            val next = runCatching {
-                if (demoRequested) demoSession(localeTag) else productionSession()
-            }.getOrElse { error ->
-                Log.w(LOG_TAG, "Could not start the stored data source, using real data", error)
+            _initializationError.value = null
+            initializeLocked(localeTag)
+        }
+    }
+
+    override suspend fun resetDatabase(localeTag: String) {
+        mutex.withLock {
+            _session.value = null
+            _initializationError.value = null
+            try {
+                withContext(Dispatchers.IO) {
+                    runCatching { productionDatabase?.close() }
+                    productionDatabase = null
+                    runCatching { demoDatabase?.close() }
+                    demoDatabase = null
+                    context.deleteDatabase(DEMO_DATABASE_NAME)
+                    EncryptedDatabaseFactory(context).deleteDatabaseAndKey()
+                }
                 preferences.edit().putBoolean(KEY_DEMO_ENABLED, false).apply()
+                val next = productionSession()
+                _initializationError.value = null
+                _session.value = next
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                _initializationError.value = DatabaseInitializationError(
+                    message = error.message.orEmpty(),
+                    keyUnavailable = error is DatabaseKeyUnavailableException,
+                )
+            }
+        }
+    }
+
+    private suspend fun initializeLocked(localeTag: String) {
+        if (_session.value != null) return
+        val demoRequested = preferences.getBoolean(KEY_DEMO_ENABLED, false)
+        try {
+            val next = if (demoRequested) {
+                try {
+                    demoSession(localeTag)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    Log.w(LOG_TAG, "Could not start the stored data source, using real data", error)
+                    preferences.edit().putBoolean(KEY_DEMO_ENABLED, false).apply()
+                    productionSession()
+                }
+            } else {
                 productionSession()
             }
+            _initializationError.value = null
             _session.value = next
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            _initializationError.value = DatabaseInitializationError(
+                message = error.message.orEmpty(),
+                keyUnavailable = error is DatabaseKeyUnavailableException,
+            )
         }
     }
 

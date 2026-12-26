@@ -97,6 +97,8 @@ data class AppPreferences(
 
 class AppPreferencesRepository(context: Context) {
     private val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private val localPreferences =
+        context.getSharedPreferences(LOCAL_PREFERENCES_NAME, Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(readPreferences())
 
     val state: StateFlow<AppPreferences> = _state.asStateFlow()
@@ -172,7 +174,9 @@ class AppPreferencesRepository(context: Context) {
 
     fun setStatementAccountIds(value: Set<String>) {
         update {
-            preferences.edit().putString(KEY_STATEMENT_ACCOUNT_IDS, value.joinToString(",")).apply()
+            localPreferences.edit()
+                .putString(KEY_STATEMENT_ACCOUNT_IDS, value.joinToString(","))
+                .apply()
             copy(statementAccountIds = value)
         }
     }
@@ -186,7 +190,7 @@ class AppPreferencesRepository(context: Context) {
 
     fun setStatementCustomDates(from: String?, to: String?) {
         update {
-            preferences.edit()
+            localPreferences.edit()
                 .putString(KEY_STATEMENT_FROM_DATE, from)
                 .putString(KEY_STATEMENT_TO_DATE, to)
                 .apply()
@@ -219,14 +223,14 @@ class AppPreferencesRepository(context: Context) {
 
     fun setOnboardingDismissed(value: Boolean) {
         update {
-            preferences.edit().putBoolean(KEY_ONBOARDING_DISMISSED, value).apply()
+            localPreferences.edit().putBoolean(KEY_ONBOARDING_DISMISSED, value).apply()
             copy(onboardingDismissed = value)
         }
     }
 
     fun setFirstEntryHintDismissed(value: Boolean) {
         update {
-            preferences.edit().putBoolean(KEY_FIRST_ENTRY_HINT_DISMISSED, value).apply()
+            localPreferences.edit().putBoolean(KEY_FIRST_ENTRY_HINT_DISMISSED, value).apply()
             copy(firstEntryHintDismissed = value)
         }
     }
@@ -262,6 +266,7 @@ class AppPreferencesRepository(context: Context) {
         if (preferences.contains(KEY_LEGACY_CURRENCY)) {
             preferences.edit().remove(KEY_LEGACY_CURRENCY).apply()
         }
+        migrateLocalPreferencesIfNeeded()
         val theme = preferences.getString(KEY_THEME, null)
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: ThemeMode.SYSTEM
@@ -284,15 +289,15 @@ class AppPreferencesRepository(context: Context) {
             ?.let { runCatching { DefaultHideMode.valueOf(it) }.getOrNull() }
             ?: DefaultHideMode.BALANCES_ONLY
         val showAllCurrencies = preferences.getBoolean(KEY_SHOW_ALL_CURRENCIES, false)
-        val statementAccountIds = preferences.getString(KEY_STATEMENT_ACCOUNT_IDS, null)
+        val statementAccountIds = localPreferences.getString(KEY_STATEMENT_ACCOUNT_IDS, null)
             ?.split(",")
             ?.filter(String::isNotBlank)
             ?.toSet()
         val statementDateRange = preferences.getString(KEY_STATEMENT_DATE_RANGE, null)
             ?.let { runCatching { StatementDateRange.valueOf(it) }.getOrNull() }
             ?: StatementDateRange.THIS_YEAR
-        val statementFromDate = preferences.getString(KEY_STATEMENT_FROM_DATE, null)
-        val statementToDate = preferences.getString(KEY_STATEMENT_TO_DATE, null)
+        val statementFromDate = localPreferences.getString(KEY_STATEMENT_FROM_DATE, null)
+        val statementToDate = localPreferences.getString(KEY_STATEMENT_TO_DATE, null)
         val statementColumns = preferences.getString(KEY_STATEMENT_COLUMNS, null)
             ?.split(",")
             ?.mapNotNull { runCatching { StatementColumn.valueOf(it) }.getOrNull() }
@@ -303,8 +308,9 @@ class AppPreferencesRepository(context: Context) {
             ?.let { runCatching { StatementLayout.valueOf(it) }.getOrNull() }
             ?: StatementLayout.GROUPED
         val statementAccountColumn = preferences.getBoolean(KEY_STATEMENT_ACCOUNT_COLUMN, true)
-        val onboardingDismissed = preferences.getBoolean(KEY_ONBOARDING_DISMISSED, false)
-        val firstEntryHintDismissed = preferences.getBoolean(KEY_FIRST_ENTRY_HINT_DISMISSED, false)
+        val onboardingDismissed = localPreferences.getBoolean(KEY_ONBOARDING_DISMISSED, false)
+        val firstEntryHintDismissed =
+            localPreferences.getBoolean(KEY_FIRST_ENTRY_HINT_DISMISSED, false)
         return AppPreferences(
             themeMode = theme,
             amoledBlack = amoledBlack,
@@ -324,6 +330,67 @@ class AppPreferencesRepository(context: Context) {
             onboardingDismissed = onboardingDismissed,
             firstEntryHintDismissed = firstEntryHintDismissed,
         )
+    }
+
+    private fun migrateLocalPreferencesIfNeeded() {
+        val hasLegacyLocalKeys = preferences.contains(KEY_STATEMENT_ACCOUNT_IDS) ||
+            preferences.contains(KEY_STATEMENT_FROM_DATE) ||
+            preferences.contains(KEY_STATEMENT_TO_DATE) ||
+            preferences.contains(KEY_ONBOARDING_DISMISSED) ||
+            preferences.contains(KEY_FIRST_ENTRY_HINT_DISMISSED)
+        if (!hasLegacyLocalKeys) return
+
+        val localEditor = localPreferences.edit()
+        val sharedEditor = preferences.edit()
+
+        if (preferences.contains(KEY_STATEMENT_ACCOUNT_IDS)) {
+            if (!localPreferences.contains(KEY_STATEMENT_ACCOUNT_IDS)) {
+                localEditor.putString(
+                    KEY_STATEMENT_ACCOUNT_IDS,
+                    preferences.getString(KEY_STATEMENT_ACCOUNT_IDS, null),
+                )
+            }
+            sharedEditor.remove(KEY_STATEMENT_ACCOUNT_IDS)
+        }
+        if (preferences.contains(KEY_STATEMENT_FROM_DATE)) {
+            if (!localPreferences.contains(KEY_STATEMENT_FROM_DATE)) {
+                localEditor.putString(
+                    KEY_STATEMENT_FROM_DATE,
+                    preferences.getString(KEY_STATEMENT_FROM_DATE, null),
+                )
+            }
+            sharedEditor.remove(KEY_STATEMENT_FROM_DATE)
+        }
+        if (preferences.contains(KEY_STATEMENT_TO_DATE)) {
+            if (!localPreferences.contains(KEY_STATEMENT_TO_DATE)) {
+                localEditor.putString(
+                    KEY_STATEMENT_TO_DATE,
+                    preferences.getString(KEY_STATEMENT_TO_DATE, null),
+                )
+            }
+            sharedEditor.remove(KEY_STATEMENT_TO_DATE)
+        }
+        if (preferences.contains(KEY_ONBOARDING_DISMISSED)) {
+            if (!localPreferences.contains(KEY_ONBOARDING_DISMISSED)) {
+                localEditor.putBoolean(
+                    KEY_ONBOARDING_DISMISSED,
+                    preferences.getBoolean(KEY_ONBOARDING_DISMISSED, false),
+                )
+            }
+            sharedEditor.remove(KEY_ONBOARDING_DISMISSED)
+        }
+        if (preferences.contains(KEY_FIRST_ENTRY_HINT_DISMISSED)) {
+            if (!localPreferences.contains(KEY_FIRST_ENTRY_HINT_DISMISSED)) {
+                localEditor.putBoolean(
+                    KEY_FIRST_ENTRY_HINT_DISMISSED,
+                    preferences.getBoolean(KEY_FIRST_ENTRY_HINT_DISMISSED, false),
+                )
+            }
+            sharedEditor.remove(KEY_FIRST_ENTRY_HINT_DISMISSED)
+        }
+
+        localEditor.apply()
+        sharedEditor.apply()
     }
 
     private fun applyLanguage(value: LanguageOption) {
@@ -348,6 +415,7 @@ class AppPreferencesRepository(context: Context) {
 
     private companion object {
         const val PREFERENCES_NAME = "denaro_preferences"
+        const val LOCAL_PREFERENCES_NAME = "denaro_local_preferences"
         const val KEY_THEME = "theme"
         const val KEY_AMOLED_BLACK = "amoled_black"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"

@@ -1,6 +1,8 @@
 package it.rfmariano.denaro.data.migration
 
+import it.rfmariano.denaro.data.finance.CurrencyCatalog
 import it.rfmariano.denaro.data.finance.Money
+import it.rfmariano.denaro.data.finance.RecurrenceCalculator
 import it.rfmariano.denaro.data.local.AccountEntity
 import it.rfmariano.denaro.data.local.RecurrenceFrequency
 import it.rfmariano.denaro.data.local.RecurringRuleEntity
@@ -9,10 +11,7 @@ import it.rfmariano.denaro.data.local.TransactionType
 import it.rfmariano.denaro.data.local.TransferEntity
 import it.rfmariano.denaro.data.local.UuidV7
 import java.time.Instant
-import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneId
-import java.time.ZonedDateTime
 import kotlin.math.abs
 
 data class TransformedLegacyData(
@@ -22,6 +21,7 @@ data class TransformedLegacyData(
     val transfers: List<TransferEntity>,
     val expectedBalances: Map<String, Long>,
     val warnings: List<String>,
+    val skippedTransactionCount: Int = 0,
 )
 
 class LegacyTransformer(
@@ -64,21 +64,29 @@ class LegacyTransformer(
                 fractionDigits = Money.fractionDigitsForCurrency(bucket.currency),
             )
         }
+        var skippedTransactionCount = 0
         val transactions = snapshot.transactions
             .filterNot { it.id in transferredIds }
-            .map { legacy ->
-                val rule = rulesByTransactionId[legacy.id]
+            .mapNotNull { legacy ->
                 val currency = bucketsById.getValue(legacy.bucketId).currency
+                val convertedAmount = Money.convertMinorUnits(
+                    abs(legacy.amountMinor),
+                    LEGACY_SCALE,
+                    Money.fractionDigitsForCurrency(currency),
+                )
+                if (convertedAmount <= 0L) {
+                    rulesByTransactionId.remove(legacy.id)
+                    skippedTransactionCount++
+                    warnings += "Transaction ${legacy.id} was skipped because its amount rounded to zero"
+                    return@mapNotNull null
+                }
+                val rule = rulesByTransactionId[legacy.id]
                 TransactionEntity(
                     id = legacy.id,
                     accountId = legacy.bucketId,
                     recurringRuleId = rule?.id,
                     occurrenceKey = rule?.let { "legacy:${legacy.id}" },
-                    amountMinor = Money.convertMinorUnits(
-                        abs(legacy.amountMinor),
-                        LEGACY_SCALE,
-                        Money.fractionDigitsForCurrency(currency),
-                    ),
+                    amountMinor = convertedAmount,
                     type = legacy.amountMinor.toTransactionType(),
                     occurredAt = legacy.date,
                     localDate = legacy.date.toLocalDate(),
@@ -87,17 +95,23 @@ class LegacyTransformer(
                     updatedAt = legacy.date,
                 )
             }
-        val transfers = transferPairs.map { pair ->
+        val transfers = transferPairs.mapNotNull { pair ->
             val currency = bucketsById.getValue(pair.outgoing.bucketId).currency
+            val convertedAmount = Money.convertMinorUnits(
+                abs(pair.outgoing.amountMinor),
+                LEGACY_SCALE,
+                Money.fractionDigitsForCurrency(currency),
+            )
+            if (convertedAmount <= 0L) {
+                skippedTransactionCount += 2
+                warnings += "Transfer ${pair.outgoing.id} was skipped because its amount rounded to zero"
+                return@mapNotNull null
+            }
             TransferEntity(
                 id = idGenerator(pair.outgoing.date),
                 fromAccountId = pair.outgoing.bucketId,
                 toAccountId = pair.incoming.bucketId,
-                amountMinor = Money.convertMinorUnits(
-                    abs(pair.outgoing.amountMinor),
-                    LEGACY_SCALE,
-                    Money.fractionDigitsForCurrency(currency),
-                ),
+                amountMinor = convertedAmount,
                 occurredAt = pair.outgoing.date,
                 localDate = pair.outgoing.date.toLocalDate(),
                 description = pair.outgoing.description?.trim()?.takeIf(String::isNotEmpty),
@@ -113,6 +127,7 @@ class LegacyTransformer(
             transfers = transfers,
             expectedBalances = expectedBalances(accounts, transactions, transfers),
             warnings = warnings,
+            skippedTransactionCount = skippedTransactionCount,
         )
     }
 
@@ -128,7 +143,10 @@ class LegacyTransformer(
         snapshot.buckets.forEach {
             require(it.id.isNotBlank()) { "Legacy bucket ID is blank" }
             require(it.title.isNotBlank()) { "Legacy bucket ${it.id} has no title" }
-            require(CURRENCY.matches(it.currency)) {
+            require(it.initialBalanceMinor != Long.MIN_VALUE) {
+                "Legacy bucket ${it.id} has an invalid initial balance"
+            }
+            require(CurrencyCatalog.isValid(it.currency)) {
                 "Legacy bucket ${it.id} has invalid currency ${it.currency}"
             }
         }
@@ -152,7 +170,10 @@ class LegacyTransformer(
             require((it.intervalValue == null) == (it.intervalUnit == null)) {
                 "Legacy transaction ${it.id} has an incomplete recurrence"
             }
-            require(it.intervalValue == null || it.intervalValue > 0) {
+            require(
+                it.intervalValue == null ||
+                    it.intervalValue in 1..RecurrenceCalculator.MAX_INTERVAL_COUNT,
+            ) {
                 "Legacy transaction ${it.id} has an invalid recurrence interval"
             }
         }
@@ -223,18 +244,38 @@ class LegacyTransformer(
         val intervalCount = requireNotNull(transaction.intervalValue)
         val anchor = Instant.ofEpochMilli(transaction.date).atZone(zoneId)
         val anchorDay = when (frequency) {
-            RecurrenceFrequency.MONTHLY, RecurrenceFrequency.YEARLY ->
-                transaction.dayOfMonth ?: anchor.dayOfMonth
+            RecurrenceFrequency.MONTHLY, RecurrenceFrequency.YEARLY -> {
+                val rawDay = transaction.dayOfMonth
+                if (rawDay != null && rawDay !in 1..31) {
+                    val clamped = rawDay.coerceIn(1, 31)
+                    warnings += "Recurring rule ${transaction.id} had out-of-range day $rawDay, clamped to $clamped"
+                    clamped
+                } else {
+                    rawDay ?: anchor.dayOfMonth
+                }
+            }
 
             else -> null
         }
         val anchorMonth = when (frequency) {
-            RecurrenceFrequency.YEARLY -> transaction.month ?: anchor.monthValue
+            RecurrenceFrequency.YEARLY -> {
+                val rawMonth = transaction.month
+                if (rawMonth != null && rawMonth !in 1..12) {
+                    val clamped = rawMonth.coerceIn(1, 12)
+                    warnings += "Recurring rule ${transaction.id} had out-of-range month $rawMonth, clamped to $clamped"
+                    clamped
+                } else {
+                    rawMonth ?: anchor.monthValue
+                }
+            }
+
             else -> null
         }
-        val next = calculateNext(anchor, frequency, intervalCount, anchorDay, anchorMonth)
-
-        return RecurringRuleEntity(
+        if (transaction.date > RecurrenceCalculator.MAX_OCCURRENCE_EPOCH_MILLIS) {
+            warnings += "Recurring rule ${transaction.id} was disabled because its next date is out of bounds"
+            return null
+        }
+        val draftRule = RecurringRuleEntity(
             id = idGenerator(transaction.date),
             accountId = transaction.bucketId,
             amountMinor = convertedAmount,
@@ -247,42 +288,23 @@ class LegacyTransformer(
             anchorMonth = anchorMonth,
             startAt = transaction.date,
             lastGeneratedAt = transaction.date,
-            nextOccurrenceAt = next.toInstant().toEpochMilli(),
+            nextOccurrenceAt = transaction.date,
             isActive = true,
             createdAt = transaction.date,
             updatedAt = transaction.date,
         )
-    }
-
-    private fun calculateNext(
-        anchor: ZonedDateTime,
-        frequency: RecurrenceFrequency,
-        interval: Int,
-        anchorDay: Int?,
-        anchorMonth: Int?,
-    ): ZonedDateTime = when (frequency) {
-        RecurrenceFrequency.DAILY -> anchor.plusDays(interval.toLong())
-        RecurrenceFrequency.WEEKLY -> anchor.plusWeeks(interval.toLong())
-        RecurrenceFrequency.MONTHLY -> {
-            val targetMonth = YearMonth.from(anchor).plusMonths(interval.toLong())
-            anchor
-                .plusMonths(interval.toLong())
-                .withDayOfMonth(minOf(requireNotNull(anchorDay), targetMonth.lengthOfMonth()))
+        val nextOccurrenceAt = try {
+            RecurrenceCalculator.nextOccurrence(draftRule, transaction.date)
+        } catch (_: IllegalArgumentException) {
+            warnings += "Recurring rule ${transaction.id} was disabled because its next date is out of bounds"
+            return null
+        }
+        if (nextOccurrenceAt > RecurrenceCalculator.MAX_OCCURRENCE_EPOCH_MILLIS) {
+            warnings += "Recurring rule ${transaction.id} was disabled because its next date is out of bounds"
+            return null
         }
 
-        RecurrenceFrequency.YEARLY -> {
-            val targetYear = anchor.year + interval
-            val targetMonth = requireNotNull(anchorMonth)
-            val targetDay = minOf(
-                requireNotNull(anchorDay),
-                YearMonth.of(targetYear, targetMonth).lengthOfMonth(),
-            )
-            ZonedDateTime.of(
-                LocalDate.of(targetYear, targetMonth, targetDay),
-                anchor.toLocalTime(),
-                anchor.zone,
-            )
-        }
+        return draftRule.copy(nextOccurrenceAt = nextOccurrenceAt)
     }
 
     private fun expectedBalances(
@@ -333,6 +355,5 @@ class LegacyTransformer(
     private companion object {
         const val LEGACY_SCALE = 2
         const val TRANSFER_WINDOW_MILLIS = 1_000L
-        val CURRENCY = Regex("[A-Z]{3}")
     }
 }

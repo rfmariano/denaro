@@ -160,8 +160,10 @@ class LegacyMigrationCoordinator(
         check(database.transferDao().count() == transformed.transfers.size)
         check(database.recurringRuleDao().count() == transformed.recurringRules.size)
         check(
-            transformed.transactions.size + transformed.transfers.size * 2 ==
-                    legacy.transactions.size,
+            transformed.transactions.size +
+                transformed.transfers.size * 2 +
+                transformed.skippedTransactionCount ==
+                legacy.transactions.size,
         ) {
             "Not every legacy transaction was accounted for"
         }

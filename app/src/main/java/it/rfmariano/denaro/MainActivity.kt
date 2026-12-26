@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.ReportDrawn
 import androidx.activity.compose.setContent
@@ -14,31 +15,43 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.rfmariano.denaro.data.finance.DatabaseInitializationError
 import it.rfmariano.denaro.data.migration.MigrationResult
 import it.rfmariano.denaro.data.migration.MigrationViewModel
 import it.rfmariano.denaro.data.preferences.ThemeMode
@@ -47,12 +60,12 @@ import it.rfmariano.denaro.quickentry.QuickEntryAction
 import it.rfmariano.denaro.quickentry.QuickEntryIntent
 import it.rfmariano.denaro.quickentry.QuickEntryPrefill
 import it.rfmariano.denaro.quickentry.QuickEntryRequest
+import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import it.rfmariano.denaro.ui.AppLockGate
 import it.rfmariano.denaro.ui.DenaroApp
 import it.rfmariano.denaro.ui.DenaroAppPreloader
-import it.rfmariano.denaro.ui.DenaroAppState
 import it.rfmariano.denaro.ui.DenaroIconBadge
 import it.rfmariano.denaro.ui.StartupLoading
 import it.rfmariano.denaro.ui.rememberDenaroAppState
@@ -62,8 +75,10 @@ class MainActivity : AppCompatActivity() {
     private val migrationViewModel by viewModels<MigrationViewModel>()
     private var quickEntryRequest by mutableStateOf<QuickEntryRequest?>(null)
     private var quickEntrySequence = 0L
+    private var lockOnStop = false
 
     override fun onStart() {
+        lockOnStop = false
         val denaroApplication = application as DenaroApplication
         denaroApplication.processUnlockSession.onAppForegrounded(
             elapsedRealtimeMillis = SystemClock.elapsedRealtime(),
@@ -75,10 +90,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        val shouldLockNow = isFinishing || lockOnStop
+        lockOnStop = false
         if (!isChangingConfigurations) {
-            (application as DenaroApplication).processUnlockSession.onAppBackgrounded(
-                SystemClock.elapsedRealtime(),
-            )
+            val session = (application as DenaroApplication).processUnlockSession
+            if (shouldLockNow) {
+                session.lock()
+            } else {
+                session.onAppBackgrounded(SystemClock.elapsedRealtime())
+            }
         }
     }
 
@@ -95,29 +115,65 @@ class MainActivity : AppCompatActivity() {
         val securityPreferencesRepository = denaroApplication.securityPreferencesRepository
         val processUnlockSession = denaroApplication.processUnlockSession
         denaroApplication.preferencesRepository.applyStoredLanguage()
-        applyScreenSecurity(securityPreferencesRepository.state.value.screenSecurityEnabled)
+        val initialSecurity = securityPreferencesRepository.state.value
+        applyScreenSecurity(initialSecurity.screenSecurityEnabled || initialSecurity.appLockEnabled)
         splashScreen.setKeepOnScreenCondition {
             shouldKeepSplashVisible(
                 migrationResult = migrationViewModel.result.value,
                 hasFinanceSession = financeSessionProvider.session.value != null,
                 appLocked = securityPreferencesRepository.state.value.appLockEnabled &&
-                        !processUnlockSession.unlocked.value,
+                    !processUnlockSession.unlocked.value,
+                hasInitializationError = financeSessionProvider.initializationError.value != null,
             )
         }
         enableEdgeToEdge()
+        val rootBackLockCallback = object : OnBackPressedCallback(
+            initialSecurity.appLockEnabled,
+        ) {
+            override fun handleOnBackPressed() {
+                lockOnStop = true
+                isEnabled = false
+                try {
+                    onBackPressedDispatcher.onBackPressed()
+                } finally {
+                    isEnabled = securityPreferencesRepository.state.value.appLockEnabled
+                }
+            }
+        }
+        onBackPressedDispatcher.addCallback(this, rootBackLockCallback)
         setContent {
             val preferences by denaroApplication.preferencesRepository.state
                 .collectAsStateWithLifecycle()
             val migrationResult by migrationViewModel.result.collectAsStateWithLifecycle()
             val financeSession by financeSessionProvider.session.collectAsStateWithLifecycle()
+            val initializationError by financeSessionProvider.initializationError
+                .collectAsStateWithLifecycle()
             val securityPreferences by securityPreferencesRepository.state
                 .collectAsStateWithLifecycle()
             val processUnlocked by processUnlockSession.unlocked.collectAsStateWithLifecycle()
             val authenticator = remember { AndroidDeviceAuthenticator(this) }
-            LaunchedEffect(securityPreferences.screenSecurityEnabled) {
-                applyScreenSecurity(securityPreferences.screenSecurityEnabled)
+            val screenProtected =
+                securityPreferences.screenSecurityEnabled || securityPreferences.appLockEnabled
+            val canInitializeAppData = shouldInitializeAppData(
+                appLockEnabled = securityPreferences.appLockEnabled,
+                processUnlocked = processUnlocked,
+            )
+            var pendingLaunchRestore by rememberSaveable { mutableStateOf(false) }
+            var recoveryInProgress by remember { mutableStateOf(false) }
+            val recoveryScope = rememberCoroutineScope()
+            LaunchedEffect(securityPreferences.appLockEnabled) {
+                rootBackLockCallback.isEnabled = securityPreferences.appLockEnabled
             }
-            LaunchedEffect(migrationResult) {
+            LaunchedEffect(screenProtected) {
+                applyScreenSecurity(screenProtected)
+            }
+            LaunchedEffect(canInitializeAppData) {
+                if (canInitializeAppData) {
+                    migrationViewModel.startIfNeeded()
+                }
+            }
+            LaunchedEffect(canInitializeAppData, migrationResult) {
+                if (!canInitializeAppData) return@LaunchedEffect
                 when (migrationResult) {
                     MigrationResult.NotNeeded, is MigrationResult.Success -> {
                         financeSessionProvider.initialize(
@@ -158,20 +214,16 @@ class MainActivity : AppCompatActivity() {
                     color = MaterialTheme.colorScheme.background,
                     contentColor = MaterialTheme.colorScheme.onBackground,
                 ) {
-                    val session = financeSession
-                    var appState: DenaroAppState? = null
-                    if (session != null) {
-                        appState = rememberDenaroAppState(
-                            session = session,
-                        )
-                    }
                     AppLockGate(
                         appLockEnabled = securityPreferences.appLockEnabled,
                         processUnlocked = processUnlocked,
                         authenticator = authenticator,
                         processUnlockSession = processUnlockSession,
                     ) {
-                        val currentAppState = appState
+                        val session = financeSession
+                        val currentAppState = session?.let {
+                            rememberDenaroAppState(session = it)
+                        }
                         if (currentAppState != null) {
                             DenaroAppPreloader(currentAppState)
                         }
@@ -179,10 +231,66 @@ class MainActivity : AppCompatActivity() {
                             result = migrationResult,
                             onRetry = migrationViewModel::retry,
                         ) {
-                            if (currentAppState == null) {
-                                StartupLoading()
-                            } else {
-                                DenaroApp(
+                            val currentInitError = initializationError
+                            when {
+                                currentInitError != null -> {
+                                    DatabaseRecoveryScreen(
+                                        error = currentInitError,
+                                        busy = recoveryInProgress,
+                                        onRetry = {
+                                            if (recoveryInProgress) return@DatabaseRecoveryScreen
+                                            pendingLaunchRestore = false
+                                            recoveryScope.launch {
+                                                recoveryInProgress = true
+                                                try {
+                                                    financeSessionProvider.retryInitialization(
+                                                        resources.configuration.locales[0]
+                                                            .toLanguageTag(),
+                                                    )
+                                                } finally {
+                                                    recoveryInProgress = false
+                                                }
+                                            }
+                                        },
+                                        onRestoreFromBackup = {
+                                            if (recoveryInProgress) return@DatabaseRecoveryScreen
+                                            pendingLaunchRestore = true
+                                            recoveryScope.launch {
+                                                recoveryInProgress = true
+                                                try {
+                                                    financeSessionProvider.resetDatabase(
+                                                        resources.configuration.locales[0]
+                                                            .toLanguageTag(),
+                                                    )
+                                                    if (financeSessionProvider.session.value == null) {
+                                                        pendingLaunchRestore = false
+                                                    }
+                                                } finally {
+                                                    recoveryInProgress = false
+                                                }
+                                            }
+                                        },
+                                        onResetDatabase = {
+                                            if (recoveryInProgress) return@DatabaseRecoveryScreen
+                                            pendingLaunchRestore = false
+                                            recoveryScope.launch {
+                                                recoveryInProgress = true
+                                                try {
+                                                    financeSessionProvider.resetDatabase(
+                                                        resources.configuration.locales[0]
+                                                            .toLanguageTag(),
+                                                    )
+                                                } finally {
+                                                    recoveryInProgress = false
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+
+                                currentAppState == null -> StartupLoading()
+
+                                else -> DenaroApp(
                                     state = currentAppState,
                                     financeSessionProvider = financeSessionProvider,
                                     preferencesRepository = denaroApplication.preferencesRepository,
@@ -191,6 +299,10 @@ class MainActivity : AppCompatActivity() {
                                     authenticator = authenticator,
                                     quickEntryRequest = quickEntryRequest,
                                     onQuickEntryConsumed = ::consumeQuickEntryRequest,
+                                    initialLaunchRestore = pendingLaunchRestore,
+                                    onInitialLaunchRestoreConsumed = {
+                                        pendingLaunchRestore = false
+                                    },
                                 )
                             }
                         }
@@ -263,12 +375,18 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
+internal fun shouldInitializeAppData(
+    appLockEnabled: Boolean,
+    processUnlocked: Boolean,
+): Boolean = !appLockEnabled || processUnlocked
+
 internal fun shouldKeepSplashVisible(
     migrationResult: MigrationResult?,
     hasFinanceSession: Boolean,
     appLocked: Boolean = false,
+    hasInitializationError: Boolean = false,
 ): Boolean {
-    if (appLocked) return false
+    if (appLocked || hasInitializationError) return false
     return when (migrationResult) {
         null -> true
         is MigrationResult.Failure -> false
@@ -283,7 +401,7 @@ private fun MigrationGate(
     content: @Composable () -> Unit,
 ) {
     when (val current = result) {
-        null -> Unit
+        null -> StartupLoading()
         MigrationResult.NotNeeded,
         is MigrationResult.Success,
             -> content()
@@ -291,6 +409,159 @@ private fun MigrationGate(
         is MigrationResult.Failure -> MigrationFailure(
             message = current.message,
             onRetry = onRetry,
+        )
+    }
+}
+
+@Composable
+private fun DatabaseRecoveryScreen(
+    error: DatabaseInitializationError,
+    busy: Boolean,
+    onRetry: () -> Unit,
+    onRestoreFromBackup: () -> Unit,
+    onResetDatabase: () -> Unit,
+) {
+    var showRestoreConfirm by rememberSaveable { mutableStateOf(false) }
+    var showResetConfirm by rememberSaveable { mutableStateOf(false) }
+
+    ReportDrawn()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Column(
+            modifier = Modifier.widthIn(max = 480.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            DenaroIconBadge(
+                icon = R.drawable.ms_shield,
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                size = 76.dp,
+                iconSize = 36.dp,
+            )
+            Text(
+                text = stringResource(R.string.database_recovery_title),
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 20.dp),
+            )
+            Text(
+                text = stringResource(
+                    if (error.keyUnavailable) {
+                        R.string.database_recovery_key_unavailable_description
+                    } else {
+                        R.string.database_recovery_description
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+            Spacer(Modifier.height(24.dp))
+            Button(
+                onClick = onRetry,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.retry))
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = { showRestoreConfirm = true },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.database_recovery_restore_backup))
+            }
+            Spacer(Modifier.height(6.dp))
+            TextButton(
+                onClick = { showResetConfirm = true },
+                enabled = !busy,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
+            ) {
+                Text(stringResource(R.string.database_recovery_reset_database))
+            }
+        }
+    }
+
+    if (showRestoreConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRestoreConfirm = false },
+            icon = {
+                Icon(
+                    painter = painterResource(R.drawable.ms_shield),
+                    contentDescription = null,
+                )
+            },
+            title = { Text(stringResource(R.string.database_recovery_restore_confirm_title)) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.database_recovery_restore_confirm_message))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        showRestoreConfirm = false
+                        onRestoreFromBackup()
+                    },
+                ) {
+                    Text(stringResource(R.string.continue_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestoreConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            icon = {
+                Icon(
+                    painter = painterResource(R.drawable.ms_shield),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
+            title = { Text(stringResource(R.string.database_recovery_reset_confirm_title)) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.database_recovery_reset_confirm_message))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        showResetConfirm = false
+                        onResetDatabase()
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.database_recovery_reset_confirm_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
         )
     }
 }

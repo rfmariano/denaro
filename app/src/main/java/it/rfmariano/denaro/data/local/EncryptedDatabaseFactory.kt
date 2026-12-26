@@ -2,6 +2,8 @@ package it.rfmariano.denaro.data.local
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 import it.rfmariano.denaro.data.security.DatabaseKeyManager
 import it.rfmariano.denaro.data.security.SqlCipherLoader
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
@@ -13,22 +15,44 @@ class EncryptedDatabaseFactory(
 ) {
     fun open(): DenaroDatabase {
         SqlCipherLoader.load()
-        val factory = SupportOpenHelperFactory(keyManager.getOrCreatePassphrase())
-        return Room.databaseBuilder(
-            context.applicationContext,
-            DenaroDatabase::class.java,
-            databaseName,
-        )
-            .openHelperFactory(factory)
-            .addMigrations(
-                MIGRATION_1_2,
-                MIGRATION_2_3,
-                MIGRATION_3_4,
-                MIGRATION_4_5,
-                MIGRATION_5_6,
-                MIGRATION_6_7,
+        val databaseExists = context.getDatabasePath(databaseName).exists()
+        val passphrase = keyManager.getOrCreatePassphrase(databaseExists = databaseExists)
+        val database = try {
+            val factory = SupportOpenHelperFactory(passphrase)
+            Room.databaseBuilder(
+                context.applicationContext,
+                DenaroDatabase::class.java,
+                databaseName,
             )
-            .build()
+                .openHelperFactory(factory)
+                .addCallback(
+                    object : RoomDatabase.Callback() {
+                        override fun onOpen(db: SupportSQLiteDatabase) {
+                            db.query("PRAGMA secure_delete = ON").use { it.moveToFirst() }
+                        }
+                    },
+                )
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                    MIGRATION_6_7,
+                )
+                .build()
+        } catch (error: Throwable) {
+            passphrase.fill(0)
+            throw error
+        }
+        try {
+            database.openHelper.writableDatabase
+            return database
+        } catch (error: Throwable) {
+            runCatching { database.close() }
+            passphrase.fill(0)
+            throw error
+        }
     }
 
     fun deleteDatabaseAndKey() {

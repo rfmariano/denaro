@@ -30,11 +30,20 @@ interface DeviceAuthenticator {
 class AndroidDeviceAuthenticator(
     private val activity: FragmentActivity,
 ) : DeviceAuthenticator {
+    private val allowedAuthenticators: Int
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        }
+
     override suspend fun authenticate(
         title: String,
         subtitle: String,
     ): DeviceAuthenticationResult {
-        val availability = BiometricManager.from(activity).canAuthenticate(AUTHENTICATORS)
+        val availability = BiometricManager.from(activity).canAuthenticate(allowedAuthenticators)
         if (availability == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) {
             return DeviceAuthenticationResult.NotConfigured
         }
@@ -80,7 +89,7 @@ class AndroidDeviceAuthenticator(
             val promptInfo = BiometricPrompt.PromptInfo.Builder()
                 .setTitle(title)
                 .setSubtitle(subtitle)
-                .setAllowedAuthenticators(AUTHENTICATORS)
+                .setAllowedAuthenticators(allowedAuthenticators)
                 .setConfirmationRequired(false)
                 .build()
             continuation.invokeOnCancellation { prompt.cancelAuthentication() }
@@ -93,7 +102,10 @@ class AndroidDeviceAuthenticator(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 add(
                     Intent(Settings.ACTION_BIOMETRIC_ENROLL).apply {
-                        putExtra(Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, AUTHENTICATORS)
+                        putExtra(
+                            Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED,
+                            allowedAuthenticators,
+                        )
                     },
                 )
             }
@@ -108,11 +120,5 @@ class AndroidDeviceAuthenticator(
                 // Fall back to the next settings screen.
             }
         }
-    }
-
-    private companion object {
-        const val AUTHENTICATORS =
-            BiometricManager.Authenticators.BIOMETRIC_WEAK or
-                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
     }
 }
