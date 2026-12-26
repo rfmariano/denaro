@@ -372,12 +372,12 @@
     <string name="qs_tile_add_failed">No se pudo añadir el ajuste rápido.</string>
     <string name="share_add_transaction">Añadir a Denaro</string>
     <string name="quick_start_title">Configura tu primera cuenta</string>
-    <string name="quick_start_privacy_subtitle">Privada y sin conexión — cifrada en tu dispositivo, sin registro.</string>
+    <string name="quick_start_privacy_subtitle">Cifrada en tu dispositivo. Funciona sin conexión y sin registro.</string>
     <string name="quick_start_preset_cash">Efectivo</string>
     <string name="quick_start_preset_bank">Banco</string>
     <string name="quick_start_preset_card">Tarjeta</string>
     <string name="quick_start_account_name">Nombre de la cuenta</string>
-    <string name="quick_start_balance_optional">Opcional — empieza en 0</string>
+    <string name="quick_start_balance_optional">Opcional, empieza en 0</string>
     <string name="quick_start_add_categories">Añadir categorías iniciales</string>
     <string name="quick_start_add_categories_description">Categorías comunes de ingresos y gastos en tu idioma</string>
     <string name="quick_start_create_account">Crear cuenta</string>

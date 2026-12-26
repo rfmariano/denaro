@@ -372,12 +372,12 @@
     <string name="qs_tile_add_failed">Impossibile aggiungere il riquadro alle Impostazioni rapide.</string>
     <string name="share_add_transaction">Aggiungi a Denaro</string>
     <string name="quick_start_title">Configura il primo conto</string>
-    <string name="quick_start_privacy_subtitle">Privata e offline — cifrata sul dispositivo, senza account.</string>
+    <string name="quick_start_privacy_subtitle">Cifrata sul dispositivo. Funziona offline, senza registrazione.</string>
     <string name="quick_start_preset_cash">Contanti</string>
     <string name="quick_start_preset_bank">Banca</string>
     <string name="quick_start_preset_card">Carta</string>
     <string name="quick_start_account_name">Nome conto</string>
-    <string name="quick_start_balance_optional">Opzionale — parte da 0</string>
+    <string name="quick_start_balance_optional">Opzionale, parte da 0</string>
     <string name="quick_start_add_categories">Aggiungi categorie iniziali</string>
     <string name="quick_start_add_categories_description">Categorie comuni di entrate e uscite nella tua lingua</string>
     <string name="quick_start_create_account">Crea conto</string>
