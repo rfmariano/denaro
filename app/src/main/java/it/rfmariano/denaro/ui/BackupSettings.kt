@@ -98,6 +98,8 @@ internal fun BackupSettings(
     financeSessionProvider: FinanceSessionProvider,
     snackbarHostState: SnackbarHostState,
     exportStatementRow: @Composable () -> Unit,
+    launchRestoreOnOpen: Boolean = false,
+    onBackupRestored: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val session by financeSessionProvider.session.collectAsStateWithLifecycle()
@@ -127,6 +129,7 @@ internal fun BackupSettings(
     var pendingExportProtection by rememberSaveable {
         mutableStateOf<ExportProtectionIntent?>(null)
     }
+    var launchRestoreHandled by rememberSaveable { mutableStateOf(false) }
 
     val backupFailed = stringResource(R.string.backup_failed)
     val backupCreated = stringResource(R.string.backup_created)
@@ -173,6 +176,13 @@ internal fun BackupSettings(
             }
         }
 
+    LaunchedEffect(launchRestoreOnOpen, restoreEnabled, busy) {
+        if (launchRestoreOnOpen && !launchRestoreHandled && restoreEnabled && !busy) {
+            launchRestoreHandled = true
+            openDocument.launch(arrayOf(BACKUP_MIME_TYPE))
+        }
+    }
+
     val resultMessage = when (uiState.result) {
         BackupResult.CREATED -> backupCreated
         BackupResult.CREATE_FAILED -> backupFailed
@@ -190,6 +200,9 @@ internal fun BackupSettings(
     LaunchedEffect(uiState.result, resultMessage) {
         val result = uiState.result ?: return@LaunchedEffect
         val message = resultMessage ?: return@LaunchedEffect
+        if (result == BackupResult.RESTORE_COMPLETE) {
+            onBackupRestored()
+        }
         snackbarHostState.showSnackbar(message)
         backupViewModel.consumeResult(result)
     }

@@ -794,6 +794,16 @@ interface ActivityDao {
 
     @Query(
         """
+        SELECT EXISTS(SELECT 1 FROM transactions)
+            OR EXISTS(SELECT 1 FROM transfers)
+            OR EXISTS(SELECT 1 FROM balance_adjustments)
+            OR EXISTS(SELECT 1 FROM debts)
+        """,
+    )
+    fun observeHasAnyActivity(): Flow<Boolean>
+
+    @Query(
+        """
         SELECT 'MONTH' AS rowKind,
                substr(transactions.local_date, 1, 7) AS month,
                transactions.type AS transactionType,

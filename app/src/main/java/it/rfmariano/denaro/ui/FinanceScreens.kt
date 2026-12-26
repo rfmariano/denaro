@@ -68,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -85,6 +86,7 @@ import it.rfmariano.denaro.data.finance.ActivityItem
 import it.rfmariano.denaro.data.finance.ActivityKind
 import it.rfmariano.denaro.data.finance.BalanceAdjustmentSummary
 import it.rfmariano.denaro.data.finance.BudgetProgress
+import it.rfmariano.denaro.data.finance.CurrencyCatalog
 import it.rfmariano.denaro.data.finance.Money
 import it.rfmariano.denaro.data.finance.UNCATEGORIZED_CATEGORY_FILTER
 import it.rfmariano.denaro.data.local.RecurrenceFrequency
@@ -116,6 +118,21 @@ fun HomeRouteContent(
     onAddActivity: (ActivityKind) -> Unit = {},
     onAddDebt: () -> Unit = {},
     onBudgetClick: (String) -> Unit = {},
+    onboardingDismissed: Boolean = true,
+    firstEntryHintDismissed: Boolean = true,
+    includeAllCurrencies: Boolean = false,
+    defaultCurrency: String = CurrencyCatalog.localeCurrencyCode(
+        LocalConfiguration.current.locales[0],
+    ) ?: "EUR",
+    onCreateQuickStartAccount: suspend (
+        name: String,
+        currency: String,
+        openingBalanceRaw: String,
+        addStarterCategories: Boolean,
+    ) -> Result<Unit> = { _, _, _, _ -> Result.success(Unit) },
+    onRestoreBackup: () -> Unit = onSettings,
+    onDismissOnboarding: () -> Unit = {},
+    onDismissFirstEntryHint: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -131,6 +148,20 @@ fun HomeRouteContent(
         if (state.accounts.isNotEmpty() && state.accounts.none { it.currency == state.selectedCurrency }) {
             viewModel.selectedCurrency.value = state.accounts.first().currency
             viewModel.selectedAccountId.value = null
+        }
+    }
+    LaunchedEffect(state.isLoading, state.accounts.size, state.hasAnyActivity, onboardingDismissed) {
+        if (
+            !state.isLoading &&
+            (state.accounts.isNotEmpty() || state.hasAnyActivity) &&
+            !onboardingDismissed
+        ) {
+            onDismissOnboarding()
+        }
+    }
+    LaunchedEffect(state.isLoading, state.hasAnyActivity, firstEntryHintDismissed) {
+        if (!state.isLoading && state.hasAnyActivity && !firstEntryHintDismissed) {
+            onDismissFirstEntryHint()
         }
     }
     Scaffold(
@@ -182,6 +213,22 @@ fun HomeRouteContent(
                 state.isLoading -> HomeLoadingSkeleton(
                     modifier = Modifier.fillMaxSize(),
                 )
+
+                shouldShowQuickStartOnboarding(
+                    isLoading = state.isLoading,
+                    accountCount = state.accounts.size,
+                    hasAnyActivity = state.hasAnyActivity,
+                    onboardingDismissed = onboardingDismissed,
+                ) -> {
+                    QuickStartOnboardingContent(
+                        defaultCurrency = defaultCurrency,
+                        includeAllCurrencies = includeAllCurrencies,
+                        onCreateAccount = onCreateQuickStartAccount,
+                        onRestoreBackup = onRestoreBackup,
+                        onSkip = onDismissOnboarding,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
 
                 shouldShowEmptyState(state.isLoading, state.accounts.size) -> {
                     EmptyState(
@@ -256,6 +303,22 @@ fun HomeRouteContent(
                                     onAccount = { viewModel.selectedAccountId.value = it },
                                     onPreviousMonth = viewModel::previousMonth,
                                     onNextMonth = viewModel::nextMonth,
+                                )
+                            }
+                        }
+                        if (shouldShowFirstEntryHint(
+                                isLoading = state.isLoading,
+                                accountCount = state.accounts.size,
+                                hasAnyActivity = state.hasAnyActivity,
+                                firstEntryHintDismissed = firstEntryHintDismissed,
+                            )
+                        ) {
+                            item(key = "first_entry_hint") {
+                                FirstEntryHintCard(
+                                    onAddFirstTransaction = {
+                                        onAddActivity(ActivityKind.EXPENSE)
+                                    },
+                                    onDismiss = onDismissFirstEntryHint,
                                 )
                             }
                         }
