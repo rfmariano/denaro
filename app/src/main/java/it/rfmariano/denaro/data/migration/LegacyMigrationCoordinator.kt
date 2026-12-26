@@ -6,6 +6,7 @@ import it.rfmariano.denaro.data.local.DenaroDatabase
 import it.rfmariano.denaro.data.local.EncryptedDatabaseFactory
 import it.rfmariano.denaro.data.local.LegacyImportEntity
 import it.rfmariano.denaro.data.local.LegacyImportStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -89,6 +90,9 @@ class LegacyMigrationCoordinator(
                 recurringRuleCount = transformed.recurringRules.size,
                 warnings = warnings,
             )
+        } catch (error: CancellationException) {
+            database?.close()
+            throw error
         } catch (error: Exception) {
             database?.close()
             val completed = runCatching {

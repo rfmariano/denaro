@@ -29,14 +29,14 @@ object Money {
             require(decimal > BigDecimal.ZERO) { "Amount must be greater than zero" }
         }
 
-        val scaled = try {
-            decimal.setScale(fractionDigits, RoundingMode.UNNECESSARY)
+        return try {
+            decimal
+                .setScale(fractionDigits, RoundingMode.UNNECESSARY)
+                .movePointRight(fractionDigits)
+                .longValueExact()
         } catch (_: ArithmeticException) {
             throw IllegalArgumentException("Enter a valid amount")
         }
-        return scaled
-            .movePointRight(fractionDigits)
-            .longValueExact()
     }
 
     fun format(
@@ -96,13 +96,11 @@ object Money {
         ) {
             return text
         }
-        val minor = runCatching {
-            parseMinorUnits(text, fromFractionDigits, allowNegative = true)
+        val converted = runCatching {
+            val minor = parseMinorUnits(text, fromFractionDigits, allowNegative = true)
+            convertMinorUnits(minor, fromFractionDigits, toFractionDigits)
         }.getOrNull() ?: return text
-        return toInputAmount(
-            convertMinorUnits(minor, fromFractionDigits, toFractionDigits),
-            toFractionDigits
-        )
+        return toInputAmount(converted, toFractionDigits)
     }
 
     fun isValidFractionDigits(fractionDigits: Int): Boolean =
@@ -125,7 +123,7 @@ object Money {
         if (fromFractionDigits == toFractionDigits) return amountMinor
         val exponent = toFractionDigits - fromFractionDigits
         val factor = pow10(kotlin.math.abs(exponent))
-        return if (exponent > 0) amountMinor * factor else amountMinor / factor
+        return if (exponent > 0) Math.multiplyExact(amountMinor, factor) else amountMinor / factor
     }
 
     private fun pow10(exponent: Int): Long {

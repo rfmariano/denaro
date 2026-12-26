@@ -79,8 +79,7 @@ jobs:
               exit 1
             fi
             companion_tag="${companion_prefix}${version_code}"
-            git tag "$companion_tag" "$GITHUB_SHA"
-            git push origin "refs/tags/$companion_tag"
+            companion_tag_exists=false
           fi
 
           if (( version_code > 2100000000 )); then
@@ -94,6 +93,7 @@ jobs:
             echo "name=$version_name"
             echo "code=$version_code"
             echo "companion-tag=$companion_tag"
+            echo "companion-tag-exists=${companion_tag_exists:-true}"
             echo "prerelease=$prerelease"
           } >> "$GITHUB_OUTPUT"
 
@@ -102,10 +102,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
 
       - name: Validate Gradle wrapper
         uses: gradle/actions/wrapper-validation@v6
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
 
       - name: Decode upload keystore
         shell: bash
@@ -124,10 +128,12 @@ jobs:
           DENARO_UPLOAD_KEY_ALIAS: ${{ secrets.DENARO_UPLOAD_KEY_ALIAS }}
           DENARO_UPLOAD_KEY_PASSWORD: ${{ secrets.DENARO_UPLOAD_KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon \
+          ./gradlew \
+            -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" \
             -PreleaseVersionCode=${{ steps.version.outputs.code }} \
             -PreleaseVersionName=${{ steps.version.outputs.name }} \
-            testDebugUnitTest lintDebug assembleRelease bundleRelease
+            testDebugUnitTest lintDebug assembleRelease bundleRelease \
+            -x lintVitalRelease
 
       - name: Stage release assets
         shell: bash
@@ -149,6 +155,15 @@ jobs:
             "$RUNNER_TEMP/release-assets/denaro-${{ steps.version.outputs.name }}.apk"
           cp app/build/outputs/bundle/release/app-release.aab \
             "$RUNNER_TEMP/release-assets/denaro-${{ steps.version.outputs.name }}.aab"
+
+      - name: Publish F-Droid companion tag
+        if: steps.version.outputs.companion-tag-exists != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          companion_tag="${{ steps.version.outputs.companion-tag }}"
+          git tag "$companion_tag" "$GITHUB_SHA"
+          git push origin "refs/tags/$companion_tag"
 
       - name: Preserve R8 mapping
         uses: actions/upload-artifact@v7
@@ -188,10 +203,12 @@ jobs:
           DENARO_UPLOAD_KEY_ALIAS: ${{ secrets.DENARO_UPLOAD_KEY_ALIAS }}
           DENARO_UPLOAD_KEY_PASSWORD: ${{ secrets.DENARO_UPLOAD_KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon \
+          ./gradlew \
+            -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" \
             -PreleaseVersionCode=${{ steps.version.outputs.code }} \
             -PreleaseVersionName=${{ steps.version.outputs.name }} \
-            publishReleaseBundle
+            publishReleaseBundle \
+            -x lintVitalRelease
 
       - name: Finalize stable GitHub Release
         if: steps.version.outputs.prerelease == 'false'

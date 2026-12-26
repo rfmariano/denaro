@@ -20,7 +20,14 @@ interface StatementDao {
     @Query("SELECT * FROM balance_adjustments WHERE account_id IN (:accountIds) ORDER BY occurred_at, id")
     suspend fun balanceAdjustments(accountIds: List<String>): List<BalanceAdjustmentEntity>
 
-    @Query("SELECT * FROM debts WHERE account_id IN (:accountIds) ORDER BY opened_at, id")
+    @Query(
+        """
+        SELECT * FROM debts
+        WHERE account_id IN (:accountIds)
+           OR id IN (SELECT DISTINCT debt_id FROM debt_repayments WHERE account_id IN (:accountIds))
+        ORDER BY opened_at, id
+        """,
+    )
     suspend fun debts(accountIds: List<String>): List<DebtEntity>
 
     @Query("SELECT * FROM debt_repayments WHERE account_id IN (:accountIds) ORDER BY occurred_at, id")

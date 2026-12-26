@@ -58,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -90,8 +91,10 @@ internal fun ExportStatementScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val viewModel: ExportStatementViewModel = viewModel(
+        key = "export-statement-${System.identityHashCode(repository)}",
         factory = viewModelFactory {
             ExportStatementViewModel(
                 repository = repository,
@@ -102,7 +105,7 @@ internal fun ExportStatementScreen(
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val labels = remember(context) { statementLabels(context) }
+    val labels = remember(context, configuration) { statementLabels(context) }
     val exportedMessage = stringResource(R.string.statement_export_success)
     val failedMessage = stringResource(R.string.statement_export_failed)
 
@@ -460,13 +463,17 @@ private fun DateField(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val locale = LocalConfiguration.current.locales[0]
+    val dateFormatter = remember(locale) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+    }
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Text(
-            text = "$label: ${value?.format(MEDIUM_DATE) ?: stringResource(R.string.none)}",
+            text = "$label: ${value?.format(dateFormatter) ?: stringResource(R.string.none)}",
             modifier = Modifier.weight(1f),
         )
         Icon(
@@ -559,8 +566,5 @@ private fun LocalDate.toUtcMillis(): Long =
 
 private fun Long.utcToLocalDate(): LocalDate =
     Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC).toLocalDate()
-
-private val MEDIUM_DATE: DateTimeFormatter =
-    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 
 private const val CSV_MIME_TYPE = "text/csv"

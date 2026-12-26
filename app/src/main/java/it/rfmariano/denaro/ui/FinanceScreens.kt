@@ -871,7 +871,7 @@ fun AccountDetailRouteContent(
     if (showSetBalance && account != null) {
         SetBalanceDialog(
             account = account,
-            amountsVisible = amountVisibility.allAmountsVisible,
+            amountsVisible = amountVisibility.balancesVisible,
             isSaving = isSavingBalance,
             submissionError = balanceError,
             onDismiss = {
@@ -1524,8 +1524,10 @@ private fun ActivityList(
 ) {
     when (activity.loadState.refresh) {
         is LoadState.Loading -> {
-            ActivityLoadingSkeleton(modifier = Modifier.fillMaxSize())
-            return
+            if (activity.itemCount == 0) {
+                ActivityLoadingSkeleton(modifier = Modifier.fillMaxSize())
+                return
+            }
         }
 
         is LoadState.Error -> {

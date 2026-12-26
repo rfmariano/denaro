@@ -51,7 +51,7 @@ object SharedTextParser {
     private val NOISE_PATTERNS = listOf(
         // Masked card numbers / last 4 digits
         Regex(
-            """(?i)(?:\*{2,}\s*|x{2,}\s*|[•●▪]{2,}\s*|ending\s+in\s+|ends\s+in\s+|termina\s+(?:con|en)\s+|terminada\s+en\s+|(?:card|carta|tarjeta)\s+(?:n\.?\s*)?(?:[*•●▪]+\s*)?)\d{3,4}(?!\d|[.,]\d|\s*(?:(?-i:$SYMBOL_PATTERN)|\b(?-i:$ISO_PATTERN)\b)(?!\s*[+-]?\s*\d))""",
+            """(?i)(?:\*{2,}\s*|x{2,}\s*|[•●▪]{2,}\s*|ending\s+in\s+|ends\s+in\s+|termina\s+(?:con|en)\s+|terminada\s+en\s+|(?:card|carta|tarjeta)\s+(?:n\.?\s*)?(?:[*•●▪]+\s*)?)\d{3,4}(?!\d|[.,]\d|\s*(?:(?-i:$SYMBOL_PATTERN)|(?<!\p{L})(?-i:$ISO_PATTERN)(?!\p{L}))(?!\s*[+-]?\s*\d))""",
         ),
         // ISO dates (2026-12-25)
         Regex("""\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b"""),
@@ -71,10 +71,10 @@ object SharedTextParser {
     )
 
     private val CURRENCY_BEFORE_NUMBER_REGEX = Regex(
-        """(?<!\p{L})$PREFIX_SIGN_PATTERN($SYMBOL_PATTERN|\b(?:$ISO_PATTERN)\b)\s*([+-])?\s*($NUMBER_PATTERN)(?!\p{L}|\d|[.,]\d)""",
+        """(?<!\p{L})$PREFIX_SIGN_PATTERN($SYMBOL_PATTERN|(?<!\p{L})(?:$ISO_PATTERN)(?!\p{L}))\s*([+-])?\s*($NUMBER_PATTERN)(?!\p{L}|\d|[.,]\d)""",
     )
     private val NUMBER_BEFORE_CURRENCY_REGEX = Regex(
-        """(?<!\p{L}|\d|[.,])$PREFIX_SIGN_PATTERN($NUMBER_PATTERN)\s*($SYMBOL_PATTERN|\b(?:$ISO_PATTERN)\b)(?!\p{L})""",
+        """(?<!\p{L}|\d|[.,])$PREFIX_SIGN_PATTERN($NUMBER_PATTERN)\s*($SYMBOL_PATTERN|(?<!\p{L})(?:$ISO_PATTERN)(?!\p{L}))(?!\p{L})""",
     )
     private val STANDALONE_DECIMAL_REGEX = Regex(
         """(?<!\p{L}|\d|[.,])([+-])?((?:\d{1,3}(?:[.,]\d{3})+|\d{1,7})[.,]\d{2})(?!\p{L}|\d|[.,]\d)""",

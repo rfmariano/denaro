@@ -1,4 +1,4 @@
-- Nuevos accesos directos en el icono (gastos, ingresos, transferencias, deudas y créditos) y ajuste rápido para añadir un gasto al instante.
-- Comparte texto en Denaro o abre enlaces profundos para prellenar movimientos con importe, descripción, cuenta y categoría detectados.
-- Se añadió la opción Negro AMOLED en Configuración > Apariencia para usar fondos negro puro en el tema oscuro, también con Color dinámico y Predeterminado del sistema.
-- Mejoras visuales en Configuración con iconos.
+- Corregido el cambio de idioma en Google Play y conservado el idioma por app de Android.
+- Corregidos pagos de deudas entre cuentas en CSV, saldos de migración sin 2 decimales y edición en cuentas archivadas.
+- Reforzados la restauración de copias, cancelación de exportaciones, ajustes biométricos, saldo oculto y toques rápidos.
+- Mejorada la búsqueda con separadores de miles y divisas sin espacio.

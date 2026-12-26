@@ -1,6 +1,7 @@
 package it.rfmariano.denaro.data.preferences
 
 import android.content.Context
+import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import it.rfmariano.denaro.data.export.DEFAULT_STATEMENT_COLUMNS
@@ -215,6 +216,21 @@ class AppPreferencesRepository(context: Context) {
     }
 
     fun applyStoredLanguage() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val platformLocales = AppCompatDelegate.getApplicationLocales()
+            val resolved = if (platformLocales.isEmpty) {
+                LanguageOption.SYSTEM
+            } else {
+                LanguageOption.entries.firstOrNull { option ->
+                    option.languageTag != null &&
+                        platformLocales[0]?.language == option.languageTag
+                } ?: LanguageOption.SYSTEM
+            }
+            if (_state.value.language != resolved) {
+                update { copy(language = resolved) }
+            }
+            return
+        }
         applyLanguage(_state.value.language)
     }
 

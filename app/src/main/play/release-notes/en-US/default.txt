@@ -1,4 +1,4 @@
-- Added quick-entry launcher shortcuts (for expenses, income, transfers, debts, and credits) and a Quick Settings tile to add an expense directly.
-- Share text to Denaro or open deep links to prefill new transactions with detected amount, description, account, and category.
-- Added an AMOLED black option in Settings > Appearance for pure black backgrounds in dark theme, including with Dynamic color and System default.
-- Polished Settings with icons, inline selectors, and clearer layout.
+- Fixed in-app language switching on Google Play and preserved Android per-app language preferences.
+- Fixed cross-account debt repayments in CSV exports, non-2-decimal migration balances, and archived-account editing.
+- Hardened backup restore, export cancellation, biometric settings fallback, privacy dialogs, and rapid taps.
+- Improved search for grouped thousands amounts and spaceless currency codes in shared text.

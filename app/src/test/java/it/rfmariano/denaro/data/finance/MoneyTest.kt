@@ -86,4 +86,24 @@ class MoneyTest {
             Money.toInputAmount(1, Money.MAX_FRACTION_DIGITS + 1)
         }
     }
+
+    @Test
+    fun rejectsOverflowingAmountsAsIllegalArgument() {
+        assertThrows(IllegalArgumentException::class.java) {
+            Money.parseMinorUnits("99999999999999999999", 2)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            Money.parseMinorUnits("1e30", 2)
+        }
+    }
+
+    @Test
+    fun throwsOnMinorUnitConversionOverflow() {
+        assertThrows(ArithmeticException::class.java) {
+            Money.convertMinorUnits(Long.MAX_VALUE / 2, 0, 2)
+        }
+        assertThrows(ArithmeticException::class.java) {
+            Money.convertMinorUnits(Long.MIN_VALUE / 2, 0, 2)
+        }
+    }
 }

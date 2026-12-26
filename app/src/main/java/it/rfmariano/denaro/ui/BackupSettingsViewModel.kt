@@ -184,7 +184,20 @@ internal class BackupSettingsViewModel(
             password?.fill('\u0000')
             return
         }
-        _uiState.update { it.copy(dialog = null, operation = BackupOperation.CREATE) }
+        var started = false
+        _uiState.update { current ->
+            started = false
+            if (current.operation != null) {
+                current
+            } else {
+                started = true
+                current.copy(dialog = null, operation = BackupOperation.CREATE)
+            }
+        }
+        if (!started) {
+            password?.fill('\u0000')
+            return
+        }
         viewModelScope.launch {
             val result = try {
                 activeRunner.create(uri, password)
@@ -205,8 +218,19 @@ internal class BackupSettingsViewModel(
             suppliedPassword?.fill('\u0000')
             return
         }
-        _uiState.update {
-            it.copy(dialog = null, operation = BackupOperation.CHECK_RESTORE)
+        var started = false
+        _uiState.update { current ->
+            started = false
+            if (current.operation != null) {
+                current
+            } else {
+                started = true
+                current.copy(dialog = null, operation = BackupOperation.CHECK_RESTORE)
+            }
+        }
+        if (!started) {
+            suppliedPassword?.fill('\u0000')
+            return
         }
         viewModelScope.launch {
             try {
@@ -264,10 +288,21 @@ internal class BackupSettingsViewModel(
 
     fun confirmRestore() {
         val activeRunner = runner ?: return
-        val candidate = _uiState.value.candidate ?: return
-        _uiState.update {
-            it.copy(dialog = null, operation = BackupOperation.RESTORE)
+        var activeCandidate: RestoreCandidate? = null
+        _uiState.update { current ->
+            activeCandidate = null
+            if (current.operation != null || current.candidate == null) {
+                current
+            } else {
+                activeCandidate = current.candidate
+                current.copy(
+                    dialog = null,
+                    operation = BackupOperation.RESTORE,
+                    candidate = null,
+                )
+            }
         }
+        val candidate = activeCandidate ?: return
         viewModelScope.launch {
             val result = try {
                 activeRunner.restore(
@@ -282,14 +317,23 @@ internal class BackupSettingsViewModel(
             } finally {
                 candidate.password?.fill('\u0000')
             }
-            _uiState.update { it.copy(candidate = null) }
             finishOperation(result)
         }
     }
 
     fun confirmErase() {
         val activeRunner = runner ?: return
-        _uiState.update { it.copy(dialog = null, operation = BackupOperation.ERASE) }
+        var started = false
+        _uiState.update { current ->
+            started = false
+            if (current.operation != null) {
+                current
+            } else {
+                started = true
+                current.copy(dialog = null, operation = BackupOperation.ERASE)
+            }
+        }
+        if (!started) return
         viewModelScope.launch {
             val result = try {
                 activeRunner.eraseFinanceData()

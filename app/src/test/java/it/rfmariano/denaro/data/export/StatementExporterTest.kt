@@ -346,6 +346,46 @@ class StatementExporterTest {
         assertEquals("1950.00", lines.last()[3])
     }
 
+    @Test
+    fun includesCrossAccountRepaymentWithoutEmittingOtherAccountsDebtOpening() {
+        val snapshot = StatementSnapshot(
+            accounts = listOf(account("savings", "Savings", opening = 500_00L)),
+            accountNames = mapOf("checking" to "Checking", "savings" to "Savings"),
+            categoryNames = emptyMap(),
+            counterpartyNames = mapOf("bob" to "Bob"),
+            transactions = emptyList(),
+            transfers = emptyList(),
+            balanceAdjustments = emptyList(),
+            debts = listOf(
+                debt("d1", "bob", "checking", 400_00L, 30, "2025-01-30"),
+            ),
+            debtRepayments = listOf(
+                repayment("r1", "d1", "savings", 100_00L, 32, "2025-02-01"),
+            ),
+        )
+
+        val rows = exporter.rows(snapshot)
+        assertEquals(1, rows.size)
+        val row = rows.single()
+        assertEquals("savings", row.accountId)
+        assertEquals("Repaid to Bob", row.description)
+        assertNull(row.creditMinor)
+        assertEquals(100_00L, row.debitMinor)
+
+        val exported = exporter.export(
+            snapshot,
+            DEFAULT_STATEMENT_COLUMNS,
+            null,
+            null,
+            StatementLayout.GROUPED,
+        )
+        val lines = csvLines(exported.content)
+        assertEquals(2, lines.size)
+        assertEquals("Repaid to Bob", lines[1][1])
+        assertEquals("100.00", lines[1][4])
+        assertEquals("400.00", lines[1][5])
+    }
+
     private fun sampleSnapshot() = StatementSnapshot(
         accounts = listOf(account("checking", "Checking", opening = 1000_00L)),
         accountNames = mapOf("checking" to "Checking", "savings" to "savings"),

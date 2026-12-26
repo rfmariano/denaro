@@ -395,7 +395,7 @@ class FinanceRepository(
             val existing =
                 requireNotNull(database.debtDao().getRepaymentById(id)) { "Repayment not found" }
             require(existing.debtId == input.debtId) { "Repayment debt cannot be changed" }
-            validateDebtRepayment(input)
+            validateDebtRepayment(input, allowedArchivedAccountId = existing.accountId)
             database.debtDao().updateRepayment(
                 existing.copy(
                     accountId = input.accountId,
@@ -844,7 +844,7 @@ class FinanceRepository(
             "Transaction not found"
         }
         validateTransaction(input, existing.categoryId)
-        requireActiveAccount(input.accountId)
+        requireActiveAccount(input.accountId, allowedArchivedAccountId = existing.accountId)
         database.transactionDao().update(
             existing.copy(
                 accountId = input.accountId,
@@ -884,10 +884,14 @@ class FinanceRepository(
     }
 
     suspend fun updateTransfer(id: String, input: TransferInput) {
-        validateTransfer(input)
         val existing = requireNotNull(database.transferDao().getById(id)) {
             "Transfer not found"
         }
+        validateTransfer(
+            input,
+            allowedArchivedFromAccountId = existing.fromAccountId,
+            allowedArchivedToAccountId = existing.toAccountId,
+        )
         database.transferDao().update(
             input.toEntity(id, existing.createdAt, clock()),
         )
@@ -985,7 +989,7 @@ class FinanceRepository(
             "Scheduled transaction not found"
         }
         validateRecurringRule(input, existing.categoryId)
-        requireActiveAccount(input.accountId)
+        requireActiveAccount(input.accountId, allowedArchivedAccountId = existing.accountId)
         val zoneId = ZoneId.of(existing.timezoneId)
         val occurrence = Instant.ofEpochMilli(input.nextOccurrenceAt).atZone(zoneId)
         database.recurringRuleDao().update(
@@ -1041,14 +1045,18 @@ class FinanceRepository(
         database.recurringRuleDao().delete(existing)
     }
 
-    private suspend fun validateTransfer(input: TransferInput) {
+    private suspend fun validateTransfer(
+        input: TransferInput,
+        allowedArchivedFromAccountId: String? = null,
+        allowedArchivedToAccountId: String? = null,
+    ) {
         require(input.amountMinor > 0) { "Amount must be greater than zero" }
         require(input.occurredAt >= 0) { "Date is invalid" }
         require(input.fromAccountId != input.toAccountId) {
             "Choose two different accounts"
         }
-        val source = requireActiveAccount(input.fromAccountId)
-        val target = requireActiveAccount(input.toAccountId)
+        val source = requireActiveAccount(input.fromAccountId, allowedArchivedFromAccountId)
+        val target = requireActiveAccount(input.toAccountId, allowedArchivedToAccountId)
         require(source.currency == target.currency) {
             "Transfers require accounts with the same currency"
         }
@@ -1077,29 +1085,31 @@ class FinanceRepository(
                 "Due date cannot be before the opening date"
             }
         }
-        val account = requireNotNull(database.accountDao().getById(input.accountId)) {
+        return requireActiveAccount(input.accountId, allowedArchivedAccountId)
+    }
+
+    private suspend fun validateDebtRepayment(
+        input: DebtRepaymentInput,
+        allowedArchivedAccountId: String? = null,
+    ) {
+        require(input.amountMinor > 0) { "Amount must be greater than zero" }
+        require(input.occurredAt >= 0) { "Date is invalid" }
+        val debt = requireNotNull(database.debtDao().getById(input.debtId)) { "Debt not found" }
+        require(input.occurredAt >= debt.openedAt) { "Repayment cannot be before the opening date" }
+        val account = requireActiveAccount(input.accountId, allowedArchivedAccountId)
+        require(account.currency == debt.currency) { "Repayment account must use ${debt.currency}" }
+    }
+
+    private suspend fun requireActiveAccount(
+        id: String,
+        allowedArchivedAccountId: String? = null,
+    ): AccountEntity {
+        val account = requireNotNull(database.accountDao().getById(id)) {
             "Account not found"
         }
         require(account.archivedAt == null || account.id == allowedArchivedAccountId) {
             "Archived accounts cannot be changed"
         }
-        return account
-    }
-
-    private suspend fun validateDebtRepayment(input: DebtRepaymentInput) {
-        require(input.amountMinor > 0) { "Amount must be greater than zero" }
-        require(input.occurredAt >= 0) { "Date is invalid" }
-        val debt = requireNotNull(database.debtDao().getById(input.debtId)) { "Debt not found" }
-        require(input.occurredAt >= debt.openedAt) { "Repayment cannot be before the opening date" }
-        val account = requireActiveAccount(input.accountId)
-        require(account.currency == debt.currency) { "Repayment account must use ${debt.currency}" }
-    }
-
-    private suspend fun requireActiveAccount(id: String): AccountEntity {
-        val account = requireNotNull(database.accountDao().getById(id)) {
-            "Account not found"
-        }
-        require(account.archivedAt == null) { "Archived accounts cannot be changed" }
         return account
     }
 

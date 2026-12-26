@@ -969,8 +969,10 @@ fun DebtEditorScreen(
                         enabled = loaded && selectedAccount != null && !saving,
                         modifier = Modifier.padding(end = 8.dp),
                         onClick = {
+                            if (saving) return@FilledTonalButton
                             val account = selectedAccount ?: return@FilledTonalButton
                             saving = true
+                            error = null
                             scope.launch {
                                 runCatching {
                                     val input = DebtInput(
@@ -1134,6 +1136,7 @@ fun DebtEditorScreen(
             if (debtId != null) {
                 OutlinedButton(
                     onClick = { confirmDelete = true },
+                    enabled = !saving,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
@@ -1181,7 +1184,7 @@ fun DebtEditorScreen(
     }
     if (confirmDelete && debtId != null) {
         AlertDialog(
-            onDismissRequest = { confirmDelete = false },
+            onDismissRequest = { if (!saving) confirmDelete = false },
             title = {
                 Text(
                     stringResource(
@@ -1196,11 +1199,22 @@ fun DebtEditorScreen(
             text = { Text(stringResource(R.string.delete_debt_message)) },
             confirmButton = {
                 TextButton(
+                    enabled = !saving,
                     onClick = {
+                        if (saving) return@TextButton
+                        saving = true
+                        error = null
+                        confirmDelete = false
                         scope.launch {
-                            repository.deleteDebt(debtId)
-                            onMessage(deleted)
-                            onDeleted()
+                            runCatching { repository.deleteDebt(debtId) }
+                                .onSuccess {
+                                    onMessage(deleted)
+                                    onDeleted()
+                                }
+                                .onFailure {
+                                    error = it.message
+                                    saving = false
+                                }
                         }
                     },
                     colors = ButtonDefaults.textButtonColors(
@@ -1209,7 +1223,10 @@ fun DebtEditorScreen(
                 ) { Text(stringResource(R.string.delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
+                TextButton(
+                    enabled = !saving,
+                    onClick = { confirmDelete = false },
+                ) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -1246,7 +1263,17 @@ fun DebtRepaymentEditorScreen(
     }
     val scope = rememberCoroutineScope()
     val saved = stringResource(R.string.repayment_saved)
-    val selectedAccount = accounts.firstOrNull { it.id == accountId }
+    val selectedAccount = allAccounts.firstOrNull { it.id == accountId }
+    val selectableAccounts = remember(accounts, allAccounts, debt?.currency, accountId) {
+        val currency = debt?.currency
+        val activeMatching = accounts.filter { it.currency == currency }
+        val selected = allAccounts.firstOrNull { it.id == accountId && it.currency == currency }
+        if (selected != null && activeMatching.none { it.id == selected.id }) {
+            activeMatching + selected
+        } else {
+            activeMatching
+        }
+    }
     val requiredDataLoaded = loaded && debt != null && selectedAccount != null
     val overOutstandingWarning = debt?.let { currentDebt ->
         runCatching { Money.parseMinorUnits(amount, currentDebt.fractionDigits) }.getOrNull()
@@ -1303,9 +1330,11 @@ fun DebtRepaymentEditorScreen(
                         enabled = requiredDataLoaded && !saving,
                         modifier = Modifier.padding(end = 8.dp),
                         onClick = {
+                            if (saving) return@FilledTonalButton
                             val account = selectedAccount ?: return@FilledTonalButton
                             if (debt == null) return@FilledTonalButton
                             saving = true
+                            error = null
                             scope.launch {
                                 runCatching {
                                     val input = DebtRepaymentInput(
@@ -1343,13 +1372,13 @@ fun DebtRepaymentEditorScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     AccountSelector(
                         stringResource(R.string.account),
-                        accounts.filter { it.currency == debt?.currency },
+                        selectableAccounts,
                         accountId,
                         {
                             amount = Money.rescaleInput(
                                 amount,
-                                accounts.firstOrNull { account -> account.id == accountId }?.fractionDigits,
-                                accounts.firstOrNull { account -> account.id == it }?.fractionDigits,
+                                allAccounts.firstOrNull { account -> account.id == accountId }?.fractionDigits,
+                                allAccounts.firstOrNull { account -> account.id == it }?.fractionDigits,
                             )
                             accountId = it
                         },
@@ -1398,6 +1427,7 @@ fun DebtRepaymentEditorScreen(
             if (repaymentId != null) {
                 OutlinedButton(
                     onClick = { confirmDelete = true },
+                    enabled = !saving,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
@@ -1415,14 +1445,23 @@ fun DebtRepaymentEditorScreen(
     }
     if (confirmDelete && repaymentId != null) {
         AlertDialog(
-            onDismissRequest = { confirmDelete = false },
+            onDismissRequest = { if (!saving) confirmDelete = false },
             title = { Text(stringResource(R.string.delete_repayment)) },
             confirmButton = {
                 TextButton(
+                    enabled = !saving,
                     onClick = {
+                        if (saving) return@TextButton
+                        saving = true
+                        error = null
+                        confirmDelete = false
                         scope.launch {
-                            repository.deleteDebtRepayment(repaymentId)
-                            onFinished()
+                            runCatching { repository.deleteDebtRepayment(repaymentId) }
+                                .onSuccess { onFinished() }
+                                .onFailure {
+                                    error = it.message
+                                    saving = false
+                                }
                         }
                     },
                     colors = ButtonDefaults.textButtonColors(
@@ -1431,7 +1470,10 @@ fun DebtRepaymentEditorScreen(
                 ) { Text(stringResource(R.string.delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
+                TextButton(
+                    enabled = !saving,
+                    onClick = { confirmDelete = false },
+                ) {
                     Text(stringResource(R.string.cancel))
                 }
             },
