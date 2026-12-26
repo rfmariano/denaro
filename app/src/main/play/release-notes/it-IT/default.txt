@@ -1,5 +1,5 @@
+- Nuova schermata Avvio rapido per primo conto, categorie iniziali o ripristino backup.
 - Avvio, ricerca delle transazioni e scorrimento delle attività più rapidi.
-- Layout orizzontale migliorato con barra laterale, larghezza leggibile e dialoghi e selettori scorrevoli.
+- Layout orizzontale migliorato con barra laterale, larghezza leggibile e dialoghi scorrevoli.
 - Conservati modifiche non salvate, dialoghi e scorrimento durante la rotazione.
-- Migliorati etichette TalkBack, aree di tocco e testi ingranditi.
-- Risolti cambio lingua, CSV dei debiti, migrazioni, conti archiviati, backup/ripristino e ricerca.
+- Migliorati TalkBack, testi ingranditi, cambio lingua, CSV debiti e affidabilità backup.

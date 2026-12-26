@@ -371,4 +371,20 @@
     <string name="qs_tile_already_added">Il riquadro è già nelle Impostazioni rapide.</string>
     <string name="qs_tile_add_failed">Impossibile aggiungere il riquadro alle Impostazioni rapide.</string>
     <string name="share_add_transaction">Aggiungi a Denaro</string>
+    <string name="quick_start_title">Configura il primo conto</string>
+    <string name="quick_start_privacy_subtitle">Cifrata sul dispositivo. Funziona offline, senza registrazione.</string>
+    <string name="quick_start_preset_cash">Contanti</string>
+    <string name="quick_start_preset_bank">Banca</string>
+    <string name="quick_start_preset_card">Carta</string>
+    <string name="quick_start_account_name">Nome conto</string>
+    <string name="quick_start_balance_optional">Opzionale, parte da 0</string>
+    <string name="quick_start_add_categories">Aggiungi categorie iniziali</string>
+    <string name="quick_start_add_categories_description">Categorie comuni di entrate e uscite nella tua lingua</string>
+    <string name="quick_start_create_account">Crea conto</string>
+    <string name="quick_start_restore_backup">Ripristina un backup</string>
+    <string name="quick_start_skip">Salta per ora</string>
+    <string name="first_entry_hint_title">Registra la prima transazione</string>
+    <string name="first_entry_hint_description">Tocca + in basso per aggiungere un\u2019uscita, un\u2019entrata, un trasferimento o un debito.</string>
+    <string name="first_entry_hint_action">Aggiungi uscita</string>
+    <string name="dismiss">Ignora</string>
 </resources>

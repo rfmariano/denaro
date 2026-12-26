@@ -91,6 +91,8 @@ data class AppPreferences(
     val statementColumns: Set<StatementColumn> = DEFAULT_STATEMENT_COLUMNS,
     val statementLayout: StatementLayout = StatementLayout.GROUPED,
     val statementAccountColumn: Boolean = true,
+    val onboardingDismissed: Boolean = false,
+    val firstEntryHintDismissed: Boolean = false,
 )
 
 class AppPreferencesRepository(context: Context) {
@@ -215,6 +217,20 @@ class AppPreferencesRepository(context: Context) {
         }
     }
 
+    fun setOnboardingDismissed(value: Boolean) {
+        update {
+            preferences.edit().putBoolean(KEY_ONBOARDING_DISMISSED, value).apply()
+            copy(onboardingDismissed = value)
+        }
+    }
+
+    fun setFirstEntryHintDismissed(value: Boolean) {
+        update {
+            preferences.edit().putBoolean(KEY_FIRST_ENTRY_HINT_DISMISSED, value).apply()
+            copy(firstEntryHintDismissed = value)
+        }
+    }
+
     fun applyStoredLanguage() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val platformLocales = AppCompatDelegate.getApplicationLocales()
@@ -287,6 +303,8 @@ class AppPreferencesRepository(context: Context) {
             ?.let { runCatching { StatementLayout.valueOf(it) }.getOrNull() }
             ?: StatementLayout.GROUPED
         val statementAccountColumn = preferences.getBoolean(KEY_STATEMENT_ACCOUNT_COLUMN, true)
+        val onboardingDismissed = preferences.getBoolean(KEY_ONBOARDING_DISMISSED, false)
+        val firstEntryHintDismissed = preferences.getBoolean(KEY_FIRST_ENTRY_HINT_DISMISSED, false)
         return AppPreferences(
             themeMode = theme,
             amoledBlack = amoledBlack,
@@ -303,6 +321,8 @@ class AppPreferencesRepository(context: Context) {
             statementColumns = statementColumns,
             statementLayout = statementLayout,
             statementAccountColumn = statementAccountColumn,
+            onboardingDismissed = onboardingDismissed,
+            firstEntryHintDismissed = firstEntryHintDismissed,
         )
     }
 
@@ -345,5 +365,7 @@ class AppPreferencesRepository(context: Context) {
         const val KEY_STATEMENT_COLUMNS = "statement_columns"
         const val KEY_STATEMENT_LAYOUT = "statement_layout"
         const val KEY_STATEMENT_ACCOUNT_COLUMN = "statement_account_column"
+        const val KEY_ONBOARDING_DISMISSED = "onboarding_dismissed"
+        const val KEY_FIRST_ENTRY_HINT_DISMISSED = "first_entry_hint_dismissed"
     }
 }

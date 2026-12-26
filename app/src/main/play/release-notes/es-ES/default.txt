@@ -1,5 +1,5 @@
+- Nueva pantalla Inicio rápido para tu primera cuenta, categorías iniciales o restaurar copia.
 - Inicio, búsqueda de transacciones y desplazamiento de actividad más rápidos.
-- Diseño horizontal mejorado con barra lateral, ancho legible y diálogos y selectores desplazables.
+- Diseño horizontal mejorado con barra lateral, ancho legible y diálogos desplazables.
 - Conservados cambios sin guardar, diálogos y desplazamiento al girar la pantalla.
-- Mejorados etiquetas TalkBack, áreas táctiles y fuentes grandes.
-- Corregidos cambio de idioma, CSV de deudas, migraciones, cuentas archivadas, copias de seguridad y búsqueda.
+- Mejorados TalkBack, fuentes grandes, cambio de idioma, CSV de deudas y copias de seguridad.

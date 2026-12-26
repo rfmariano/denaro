@@ -371,4 +371,20 @@
     <string name="qs_tile_already_added">Quick Settings tile is already added.</string>
     <string name="qs_tile_add_failed">Couldn’t add the Quick Settings tile.</string>
     <string name="share_add_transaction">Add to Denaro</string>
+    <string name="quick_start_title">Set up your first account</string>
+    <string name="quick_start_privacy_subtitle">Encrypted on your device. Works offline, no account needed.</string>
+    <string name="quick_start_preset_cash">Cash</string>
+    <string name="quick_start_preset_bank">Bank</string>
+    <string name="quick_start_preset_card">Card</string>
+    <string name="quick_start_account_name">Account name</string>
+    <string name="quick_start_balance_optional">Optional, defaults to 0</string>
+    <string name="quick_start_add_categories">Add starter categories</string>
+    <string name="quick_start_add_categories_description">Common income and expense categories in your language</string>
+    <string name="quick_start_create_account">Create account</string>
+    <string name="quick_start_restore_backup">Restore a backup</string>
+    <string name="quick_start_skip">Skip for now</string>
+    <string name="first_entry_hint_title">Record your first transaction</string>
+    <string name="first_entry_hint_description">Tap + below to add an expense, income, transfer, or debt.</string>
+    <string name="first_entry_hint_action">Add expense</string>
+    <string name="dismiss">Dismiss</string>
 </resources>

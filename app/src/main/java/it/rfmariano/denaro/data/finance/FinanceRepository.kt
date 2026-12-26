@@ -191,43 +191,61 @@ class FinanceRepository(
         database.categoryDao().deleteById(categoryId)
     }
 
-    suspend fun applyStarterCategories(language: StarterCategoryLanguage) {
-        require(database.categoryDao().count() == 0) {
-            "Starter categories can only be added to an empty list"
+    fun observeHasAnyActivity(): Flow<Boolean> =
+        database.activityDao().observeHasAnyActivity()
+
+    suspend fun createQuickStartAccount(
+        input: AccountInput,
+        starterLanguage: StarterCategoryLanguage?,
+    ): String = database.withTransaction {
+        val accountId = createAccount(input)
+        if (starterLanguage != null && database.categoryDao().count() == 0) {
+            insertStarterCategories(starterLanguage)
         }
+        accountId
+    }
+
+    suspend fun applyStarterCategories(language: StarterCategoryLanguage) {
+        database.withTransaction {
+            require(database.categoryDao().count() == 0) {
+                "Starter categories can only be added to an empty list"
+            }
+            insertStarterCategories(language)
+        }
+    }
+
+    private suspend fun insertStarterCategories(language: StarterCategoryLanguage) {
         val now = clock()
         val palette = (0..11).shuffled()
-        database.withTransaction {
-            starterCategories(language).forEachIndexed { index, starter ->
-                val parentId = UuidV7.generate()
+        starterCategories(language).forEachIndexed { index, starter ->
+            val parentId = UuidV7.generate()
+            database.categoryDao().insert(
+                CategoryEntity(
+                    id = parentId,
+                    type = starter.type,
+                    parentId = null,
+                    name = starter.name,
+                    iconName = starter.iconName,
+                    colorIndex = palette[index % palette.size],
+                    archivedAt = null,
+                    createdAt = now,
+                    updatedAt = now,
+                ),
+            )
+            starter.children.forEach { (name, icon) ->
                 database.categoryDao().insert(
                     CategoryEntity(
-                        id = parentId,
+                        id = UuidV7.generate(),
                         type = starter.type,
-                        parentId = null,
-                        name = starter.name,
-                        iconName = starter.iconName,
+                        parentId = parentId,
+                        name = name,
+                        iconName = icon,
                         colorIndex = palette[index % palette.size],
                         archivedAt = null,
                         createdAt = now,
                         updatedAt = now,
                     ),
                 )
-                starter.children.forEach { (name, icon) ->
-                    database.categoryDao().insert(
-                        CategoryEntity(
-                            id = UuidV7.generate(),
-                            type = starter.type,
-                            parentId = parentId,
-                            name = name,
-                            iconName = icon,
-                            colorIndex = palette[index % palette.size],
-                            archivedAt = null,
-                            createdAt = now,
-                            updatedAt = now,
-                        ),
-                    )
-                }
             }
         }
     }

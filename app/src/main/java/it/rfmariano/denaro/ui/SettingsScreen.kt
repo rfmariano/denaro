@@ -118,6 +118,8 @@ fun SettingsScreen(
     onCategories: () -> Unit,
     onCounterparties: () -> Unit,
     onExportStatement: () -> Unit,
+    launchRestoreOnOpen: Boolean = false,
+    onBackupRestored: () -> Unit = {},
     quickSettingsTileRequester: QuickSettingsTileRequester? = null,
 ) {
     val context = LocalContext.current
@@ -382,6 +384,8 @@ fun SettingsScreen(
             BackupSettings(
                 financeSessionProvider = financeSessionProvider,
                 snackbarHostState = snackbarHostState,
+                launchRestoreOnOpen = launchRestoreOnOpen,
+                onBackupRestored = onBackupRestored,
                 exportStatementRow = {
                     SettingsItem(
                         icon = R.drawable.ms_receipt_long,

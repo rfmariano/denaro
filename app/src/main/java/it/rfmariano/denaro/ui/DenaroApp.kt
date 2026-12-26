@@ -49,12 +49,15 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.paging.compose.collectAsLazyPagingItems
 import it.rfmariano.denaro.R
+import it.rfmariano.denaro.data.finance.AccountInput
 import it.rfmariano.denaro.data.finance.ActivityFilter
 import it.rfmariano.denaro.data.finance.ActivityItem
 import it.rfmariano.denaro.data.finance.ActivityKind
 import it.rfmariano.denaro.data.finance.CurrencyCatalog
 import it.rfmariano.denaro.data.finance.FinanceSession
 import it.rfmariano.denaro.data.finance.FinanceSessionProvider
+import it.rfmariano.denaro.data.finance.Money
+import it.rfmariano.denaro.data.finance.starterCategoryLanguage
 import it.rfmariano.denaro.data.local.DebtDirection
 import it.rfmariano.denaro.data.local.TransactionType
 import it.rfmariano.denaro.data.preferences.AmountVisibility
@@ -67,6 +70,7 @@ import it.rfmariano.denaro.quickentry.QuickEntryAction
 import it.rfmariano.denaro.quickentry.QuickEntryPrefill
 import it.rfmariano.denaro.quickentry.QuickEntryRequest
 import it.rfmariano.denaro.quickentry.QuickEntryShortcuts
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -87,7 +91,7 @@ private data class ActivityRoute(val sessionId: Long) : NavKey
 private data class DebtsRoute(val sessionId: Long) : NavKey
 
 @Serializable
-private data object SettingsRoute : NavKey
+private data class SettingsRoute(val launchRestore: Boolean = false) : NavKey
 
 @Serializable
 private data object CategoriesRoute : NavKey
@@ -366,7 +370,7 @@ private fun SessionDenaroApp(
     }
     val initialHomeRoutes = remember {
         if (initialSettingsOpen) {
-            arrayOf(HomeRoute(session.id), SettingsRoute)
+            arrayOf(HomeRoute(session.id), SettingsRoute())
         } else {
             arrayOf(HomeRoute(session.id))
         }
@@ -506,6 +510,8 @@ private fun SessionDenaroApp(
             AmountVisibility.VISIBLE -> Unit
         }
     }
+    val accountSavedMessage = stringResource(R.string.account_saved)
+    val unsupportedCurrencyMessage = stringResource(R.string.unsupported_currency)
     val navEntryDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
     val viewModelStoreDecorator = rememberViewModelStoreNavEntryDecorator<NavKey>()
     val decoratedEntries = rememberDecoratedNavEntries(
@@ -513,6 +519,15 @@ private fun SessionDenaroApp(
         entryDecorators = listOf(navEntryDecorator, viewModelStoreDecorator),
         entryProvider = entryProvider {
             entry<HomeRoute> {
+                val appLocale = LocalConfiguration.current.locales[0]
+                val includeAll = preferences.showAllCurrencies
+                val defaultCurrency = remember(appLocale, includeAll) {
+                    CurrencyCatalog.automaticDefault(
+                        usedCurrencies = emptyList(),
+                        locale = appLocale,
+                        includeAll = includeAll,
+                    )
+                }
                 HomeRouteContent(
                     viewModel = homeViewModel,
                     amountVisibility = preferences.amountVisibility,
@@ -527,7 +542,7 @@ private fun SessionDenaroApp(
                     onAddDebt = { homeBackStack.add(DebtEditorRoute()) },
                     onSettings = {
                         onSettingsOpenChanged(true)
-                        homeBackStack.add(SettingsRoute)
+                        homeBackStack.add(SettingsRoute())
                     },
                     onCategoryClick = { kind, categoryId, fromDate, toDate, currency, accountId ->
                         activityViewModel.applyFilter(
@@ -547,9 +562,56 @@ private fun SessionDenaroApp(
                             CategoryEditorRoute(categoryId, TransactionType.EXPENSE.name, null),
                         )
                     },
+                    onboardingDismissed = session.isDemo || preferences.onboardingDismissed,
+                    firstEntryHintDismissed = session.isDemo || preferences.firstEntryHintDismissed,
+                    includeAllCurrencies = includeAll,
+                    defaultCurrency = defaultCurrency,
+                    onCreateQuickStartAccount = { name, currency, openingBalanceRaw, addCategories ->
+                        try {
+                            require(CurrencyCatalog.isValid(currency)) {
+                                unsupportedCurrencyMessage
+                            }
+                            val fractionDigits = repository.getFractionDigitsForNewAccount(currency)
+                            val openingBalanceMinor = Money.parseMinorUnits(
+                                openingBalanceRaw.ifBlank { "0.00" },
+                                fractionDigits,
+                                allowNegative = true,
+                            )
+                            val starterLanguage = if (addCategories) {
+                                starterCategoryLanguage(appLocale.language)
+                            } else {
+                                null
+                            }
+                            repository.createQuickStartAccount(
+                                input = AccountInput(
+                                    name = name,
+                                    description = "",
+                                    openingBalanceMinor = openingBalanceMinor,
+                                    currency = currency,
+                                ),
+                                starterLanguage = starterLanguage,
+                            )
+                            showMessage(accountSavedMessage)
+                            Result.success(Unit)
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Throwable) {
+                            Result.failure(error)
+                        }
+                    },
+                    onRestoreBackup = {
+                        onSettingsOpenChanged(true)
+                        homeBackStack.add(SettingsRoute(launchRestore = true))
+                    },
+                    onDismissOnboarding = {
+                        preferencesRepository.setOnboardingDismissed(true)
+                    },
+                    onDismissFirstEntryHint = {
+                        preferencesRepository.setFirstEntryHintDismissed(true)
+                    },
                 )
             }
-            entry<SettingsRoute> {
+            entry<SettingsRoute> { route ->
                 SettingsScreen(
                     financeSessionProvider = financeSessionProvider,
                     preferencesRepository = preferencesRepository,
@@ -561,6 +623,10 @@ private fun SessionDenaroApp(
                     onCategories = { homeBackStack.add(CategoriesRoute) },
                     onCounterparties = { homeBackStack.add(CounterpartiesRoute) },
                     onExportStatement = { homeBackStack.add(ExportStatementRoute) },
+                    launchRestoreOnOpen = route.launchRestore,
+                    onBackupRestored = {
+                        preferencesRepository.setOnboardingDismissed(true)
+                    },
                 )
             }
             entry<CounterpartiesRoute> {

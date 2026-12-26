@@ -45,6 +45,7 @@ data class HomeUiState(
     val isLoading: Boolean = true,
     val isDashboardLoading: Boolean = true,
     val accounts: List<AccountSummary> = emptyList(),
+    val hasAnyActivity: Boolean = true,
     val totalsByCurrency: Map<String, Long> = emptyMap(),
     val savingsTotalsByCurrency: Map<String, Long> = emptyMap(),
     val budgets: List<BudgetProgress> = emptyList(),
@@ -113,7 +114,8 @@ class HomeViewModel(
         repository.observeActiveAccounts(),
         dashboard,
         budgets,
-    ) { accounts, dashboardState, budgetProgress ->
+        repository.observeHasAnyActivity(),
+    ) { accounts, dashboardState, budgetProgress, hasAnyActivity ->
         val available = accounts
             .filterNot(AccountSummary::isSavings)
             .groupBy(AccountSummary::currency)
@@ -128,6 +130,7 @@ class HomeViewModel(
             isLoading = false,
             isDashboardLoading = dashboardState.isLoading,
             accounts = accounts,
+            hasAnyActivity = hasAnyActivity,
             totalsByCurrency = available,
             savingsTotalsByCurrency = savings,
             budgets = budgetProgress,

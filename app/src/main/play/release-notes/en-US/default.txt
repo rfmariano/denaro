@@ -1,5 +1,5 @@
+- New Quick Start screen for creating your first account, starter categories, or restoring a backup.
 - Faster startup, transaction search, and Activity scrolling.
-- Improved landscape layout with a side navigation rail, readable column widths, and scrollable dialogs and pickers.
+- Improved landscape layout with a side navigation rail, readable column widths, and scrollable dialogs.
 - Preserved unsaved edits, dialogs, and scroll position across screen rotation.
-- Enhanced TalkBack labels, touch targets, and large-font scaling.
-- Fixed language switching, debt CSV exports, migrations, archived-account edits, backup/restore reliability, and search.
+- Enhanced TalkBack, large-font scaling, language switching, debt CSV exports, and backup reliability.
