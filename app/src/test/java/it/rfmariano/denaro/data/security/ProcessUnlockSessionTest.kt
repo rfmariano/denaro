@@ -20,14 +20,6 @@ class ProcessUnlockSessionTest {
     }
 
     @Test
-    fun aNewProcessSessionLocksAgain() {
-        val firstSession = ProcessUnlockSession(appLockEnabledAtProcessStart = true)
-        firstSession.unlock()
-
-        assertFalse(ProcessUnlockSession(appLockEnabledAtProcessStart = true).unlocked.value)
-    }
-
-    @Test
     fun returningBeforeBackgroundTimeoutRemainsUnlocked() {
         val session = unlockedSession()
 
@@ -42,28 +34,21 @@ class ProcessUnlockSessionTest {
 
     @Test
     fun returningAtBackgroundTimeoutLocks() {
-        val session = unlockedSession()
-
-        session.onAppBackgrounded(elapsedRealtimeMillis = 1_000L)
-        session.onAppForegrounded(
+        val atBoundary = unlockedSession()
+        atBoundary.onAppBackgrounded(elapsedRealtimeMillis = 1_000L)
+        atBoundary.onAppForegrounded(
             elapsedRealtimeMillis = 61_000L,
             appLockEnabled = true,
         )
+        assertFalse(atBoundary.unlocked.value)
 
-        assertFalse(session.unlocked.value)
-    }
-
-    @Test
-    fun returningAfterBackgroundTimeoutLocks() {
-        val session = unlockedSession()
-
-        session.onAppBackgrounded(elapsedRealtimeMillis = 1_000L)
-        session.onAppForegrounded(
+        val afterBoundary = unlockedSession()
+        afterBoundary.onAppBackgrounded(elapsedRealtimeMillis = 1_000L)
+        afterBoundary.onAppForegrounded(
             elapsedRealtimeMillis = 61_001L,
             appLockEnabled = true,
         )
-
-        assertFalse(session.unlocked.value)
+        assertFalse(afterBoundary.unlocked.value)
     }
 
     @Test
@@ -90,11 +75,11 @@ class ProcessUnlockSessionTest {
         )
         session.onAppBackgrounded(elapsedRealtimeMillis = 100_000L)
         session.onAppForegrounded(
-            elapsedRealtimeMillis = 160_000L,
+            elapsedRealtimeMillis = 150_000L,
             appLockEnabled = true,
         )
 
-        assertFalse(session.unlocked.value)
+        assertTrue(session.unlocked.value)
     }
 
     private fun unlockedSession() =

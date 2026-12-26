@@ -2,7 +2,6 @@ package it.rfmariano.denaro.data.local
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
-import androidx.room.TypeConverters
 
 @Database(
     entities = [
@@ -22,7 +21,6 @@ import androidx.room.TypeConverters
     version = 7,
     exportSchema = true,
 )
-@TypeConverters(Converters::class)
 abstract class DenaroDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun categoryDao(): CategoryDao

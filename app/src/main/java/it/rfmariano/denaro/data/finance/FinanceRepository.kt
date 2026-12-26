@@ -501,13 +501,6 @@ class FinanceRepository(
             }
         }
 
-    fun activityPager(
-        kind: ActivityKind?,
-        accountId: String?,
-    ): Flow<PagingData<ActivityItem>> = activityPager(
-        ActivityFilter(kind = kind, accountId = accountId),
-    )
-
     fun activityPager(filter: ActivityFilter): Flow<PagingData<ActivityItem>> = Pager(
         config = PagingConfig(
             pageSize = 40,
@@ -1220,20 +1213,6 @@ class FinanceRepository(
         frequency: RecurrenceFrequency,
     ): Int? = if (frequency == RecurrenceFrequency.YEARLY) monthValue else null
 
-    private fun AccountEntity.toSummary(balanceMinor: Long?): AccountSummary =
-        AccountSummary(
-            id = id,
-            name = name,
-            description = description,
-            openingBalanceMinor = openingBalanceMinor,
-            balanceMinor = balanceMinor ?: openingBalanceMinor,
-            currency = currency,
-            archivedAt = archivedAt,
-            fractionDigits = fractionDigits,
-            isSavings = isSavings,
-            savingsTargetMinor = savingsTargetMinor,
-        )
-
     private fun AccountWithBalance.toSummary() = AccountSummary(
         id = id,
         name = name,
@@ -1267,10 +1246,6 @@ class FinanceRepository(
             categoryName = categoryName,
             categoryIconName = categoryIconName,
             categoryColorIndex = categoryColorIndex,
-            debtId = debtId,
-            debtDirection = debtDirection?.let(DebtDirection::valueOf),
-            debtMovement = debtMovement?.let(DebtMovementKind::valueOf),
-            externalCounterpartyName = externalCounterpartyName,
             balanceBeforeMinor = balanceBeforeMinor,
             balanceAfterMinor = balanceAfterMinor,
             fractionDigits = fractionDigits,

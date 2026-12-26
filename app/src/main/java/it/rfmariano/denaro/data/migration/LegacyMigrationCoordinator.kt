@@ -33,13 +33,9 @@ class LegacyMigrationCoordinator(
     private val transformer: LegacyTransformer = LegacyTransformer(),
 ) {
     suspend fun migrateIfNeeded(): MigrationResult = withContext(Dispatchers.IO) {
-        when (legacyMigrationAction(legacyReader.exists())) {
-            LegacyMigrationAction.CLEANUP_ONLY -> {
-                retryLegacyCleanup()
-                return@withContext MigrationResult.NotNeeded
-            }
-
-            LegacyMigrationAction.AUDIT_AND_MIGRATE -> Unit
+        if (!legacyReader.exists()) {
+            retryLegacyCleanup()
+            return@withContext MigrationResult.NotNeeded
         }
 
         val nativeDatabaseExisted = context.getDatabasePath(
@@ -201,15 +197,3 @@ class LegacyMigrationCoordinator(
         const val SOURCE = "expo_v1"
     }
 }
-
-internal enum class LegacyMigrationAction {
-    CLEANUP_ONLY,
-    AUDIT_AND_MIGRATE,
-}
-
-internal fun legacyMigrationAction(legacyDatabaseExists: Boolean): LegacyMigrationAction =
-    if (legacyDatabaseExists) {
-        LegacyMigrationAction.AUDIT_AND_MIGRATE
-    } else {
-        LegacyMigrationAction.CLEANUP_ONLY
-    }

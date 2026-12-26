@@ -21,6 +21,9 @@ class MoneyTest {
             Money.parseMinorUnits("1.001", 2)
         }
         assertThrows(IllegalArgumentException::class.java) {
+            Money.parseMinorUnits("1.001", 0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
             Money.parseMinorUnits("0", 2)
         }
     }
@@ -68,13 +71,6 @@ class MoneyTest {
         assertEquals("12.34", Money.rescaleInput("12.34", 2, null))
         assertEquals("", Money.rescaleInput("", 2, 0))
         assertEquals("   ", Money.rescaleInput("   ", 2, 0))
-    }
-
-    @Test
-    fun rejectsPrecisionBeyondCurrencyFractionDigits() {
-        assertThrows(IllegalArgumentException::class.java) {
-            Money.parseMinorUnits("1.001", 0)
-        }
     }
 
     @Test

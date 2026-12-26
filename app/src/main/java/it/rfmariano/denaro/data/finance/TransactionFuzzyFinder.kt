@@ -21,7 +21,7 @@ data class TransactionSearchMatch(
 private val COMBINING_DIACRITICS_REGEX = Regex("\\p{Mn}+")
 private val WHITESPACE_REGEX = Regex("\\s+")
 private val CURRENCY_SYMBOL_PREFIX_SUFFIX = setOf(
-    '€', '$', '£', '¥', '₹', '₽', '₩', '₺', '₴', '₫', '₱', '₪', '¢', '฿', '₦', '₡', '₫',
+    '€', '$', '£', '¥', '₹', '₽', '₩', '₺', '₴', '₫', '₱', '₪', '¢', '฿', '₦', '₡',
 )
 
 private const val NEG_INF = Int.MIN_VALUE / 4
@@ -32,7 +32,6 @@ internal data class WordSpan(
 )
 
 internal class NormalizedText(
-    val original: String,
     val normalized: String,
     val originalIndices: IntArray,
     val wordStarts: BooleanArray,
@@ -47,13 +46,58 @@ internal data class FieldMatch(
 internal fun normalizeSearchText(text: String): NormalizedText {
     if (text.isEmpty()) {
         return NormalizedText(
-            original = "",
             normalized = "",
             originalIndices = IntArray(0),
             wordStarts = BooleanArray(0),
             words = emptyList(),
         )
     }
+
+    var isAscii = true
+    for (i in text.indices) {
+        if (text[i].code >= 128) {
+            isAscii = false
+            break
+        }
+    }
+    if (isAscii) {
+        val n = text.length
+        val chars = CharArray(n)
+        val originalIndices = IntArray(n)
+        val wordStarts = BooleanArray(n)
+        val words = ArrayList<WordSpan>()
+        var prevWasSeparator = true
+        var prevWasLower = false
+        var wordStart = -1
+
+        for (i in 0 until n) {
+            val ch = text[i]
+            val isUpper = ch in 'A'..'Z'
+            val isLower = ch in 'a'..'z'
+            val isAlnum = isUpper || isLower || ch in '0'..'9'
+            chars[i] = if (isUpper) (ch.code + 32).toChar() else ch
+            originalIndices[i] = i
+            wordStarts[i] = isAlnum && (prevWasSeparator || (prevWasLower && isUpper))
+            if (isAlnum) {
+                if (wordStart < 0) wordStart = i
+            } else if (wordStart >= 0) {
+                words.add(WordSpan(wordStart, i))
+                wordStart = -1
+            }
+            prevWasSeparator = !isAlnum
+            prevWasLower = isLower
+        }
+        if (wordStart >= 0) {
+            words.add(WordSpan(wordStart, n))
+        }
+        return NormalizedText(
+            normalized = String(chars),
+            originalIndices = originalIndices,
+            wordStarts = wordStarts,
+            words = words,
+        )
+    }
+
     val normBuilder = StringBuilder(text.length)
     val indexList = ArrayList<Int>(text.length)
     val wordStartList = ArrayList<Boolean>(text.length)
@@ -90,7 +134,6 @@ internal fun normalizeSearchText(text: String): NormalizedText {
     val normalized = normBuilder.toString()
     val words = extractWords(normalized)
     return NormalizedText(
-        original = text,
         normalized = normalized,
         originalIndices = indexList.toIntArray(),
         wordStarts = wordStartList.toBooleanArray(),
@@ -115,18 +158,6 @@ private fun extractWords(normalized: String): List<WordSpan> {
     return words
 }
 
-internal fun formatPlainAmount(amountMinor: Long, fractionDigits: Int): String {
-    val absMinor = if (amountMinor == Long.MIN_VALUE) Long.MAX_VALUE else abs(amountMinor)
-    return BigDecimal.valueOf(absMinor, fractionDigits).toPlainString()
-}
-
-internal fun formatTrimmedAmount(amountMinor: Long, fractionDigits: Int): String {
-    val absMinor = if (amountMinor == Long.MIN_VALUE) Long.MAX_VALUE else abs(amountMinor)
-    return BigDecimal.valueOf(absMinor, fractionDigits)
-        .stripTrailingZeros()
-        .toPlainString()
-}
-
 internal class IndexedActivityItem(
     val item: ActivityItem,
     val description: NormalizedText?,
@@ -134,13 +165,52 @@ internal class IndexedActivityItem(
     val categoryParentName: NormalizedText?,
     val accountName: NormalizedText,
     val counterpartyAccountName: NormalizedText?,
-    val externalCounterpartyName: NormalizedText?,
     val kindLabel: NormalizedText?,
     val plainAmount: String,
     val trimmedAmount: String,
+    val amountBigDecimal: BigDecimal?,
     val currencyLower: String,
     val monthNumber: Int,
 )
+
+private class NumericTokenCandidate(
+    val cleaned: String,
+    val decimal: BigDecimal?,
+)
+
+private class PreparedQueryToken(
+    val text: String,
+    val isCurrencyCode: Boolean,
+    val numericCandidates: List<NumericTokenCandidate>,
+    val isDateToken: Boolean,
+    val hasDateSeparator: Boolean,
+    val isoDateToken: String?,
+    val isMonthToken: Boolean,
+)
+
+private fun prepareQueryToken(token: String): PreparedQueryToken {
+    val isAllLetters = token.all(Char::isLetter)
+    val isCurrencyCode = token.length == 3 && isAllLetters
+    val numericCandidates = if (isCurrencyCode) {
+        emptyList()
+    } else {
+        cleanNumericTokenCandidates(token).map { cleaned ->
+            NumericTokenCandidate(cleaned = cleaned, decimal = cleaned.toBigDecimalOrNull())
+        }
+    }
+    val isDateToken = token.all { it.isDigit() || it == '-' || it == '/' }
+    val hasDateSeparator = isDateToken && (token.contains('-') || token.contains('/'))
+    val isoDateToken = if (hasDateSeparator && token.length >= 3) token.replace('/', '-') else null
+    return PreparedQueryToken(
+        text = token,
+        isCurrencyCode = isCurrencyCode,
+        numericCandidates = numericCandidates,
+        isDateToken = isDateToken,
+        hasDateSeparator = hasDateSeparator,
+        isoDateToken = isoDateToken,
+        isMonthToken = token.length >= 3 && isAllLetters,
+    )
+}
 
 class TransactionSearchIndex private constructor(
     private val entries: List<IndexedActivityItem>,
@@ -172,13 +242,14 @@ class TransactionSearchIndex private constructor(
                 .toList()
         }
 
-        val tokens = normalizedQuery.split(WHITESPACE_REGEX).filter(String::isNotEmpty)
-        if (tokens.isEmpty()) {
+        val rawTokens = normalizedQuery.split(WHITESPACE_REGEX).filter(String::isNotEmpty)
+        if (rawTokens.isEmpty()) {
             return filteredEntries
                 .take(limit)
                 .map { TransactionSearchMatch(item = it.item, score = 0) }
                 .toList()
         }
+        val tokens = rawTokens.map(::prepareQueryToken)
 
         val matches = ArrayList<TransactionSearchMatch>()
         for (entry in filteredEntries) {
@@ -206,26 +277,32 @@ class TransactionSearchIndex private constructor(
                 normalizeSearchText(label)
             }
             val monthLabels = buildMonthLabels(locale)
+            val fieldCache = HashMap<String, NormalizedText>()
+            fun normalizeCached(value: String): NormalizedText =
+                fieldCache.getOrPut(value) { normalizeSearchText(value) }
+            fun normalizeCachedOrNull(value: String?): NormalizedText? =
+                value?.takeIf(String::isNotBlank)?.let(::normalizeCached)
+
             val indexed = items.map { item ->
                 val month = item.localDate.extractMonthNumber()
+                val absMinor = if (item.amountMinor == Long.MIN_VALUE) {
+                    Long.MAX_VALUE
+                } else {
+                    abs(item.amountMinor)
+                }
+                val amountDecimal = BigDecimal.valueOf(absMinor, item.fractionDigits)
                 IndexedActivityItem(
                     item = item,
                     description = item.description?.takeIf(String::isNotBlank)
                         ?.let(::normalizeSearchText),
-                    categoryName = item.categoryName?.takeIf(String::isNotBlank)
-                        ?.let(::normalizeSearchText),
-                    categoryParentName = item.categoryParentName?.takeIf(String::isNotBlank)
-                        ?.let(::normalizeSearchText),
-                    accountName = normalizeSearchText(item.accountName),
-                    counterpartyAccountName = item.counterpartyAccountName
-                        ?.takeIf(String::isNotBlank)
-                        ?.let(::normalizeSearchText),
-                    externalCounterpartyName = item.externalCounterpartyName
-                        ?.takeIf(String::isNotBlank)
-                        ?.let(::normalizeSearchText),
+                    categoryName = normalizeCachedOrNull(item.categoryName),
+                    categoryParentName = normalizeCachedOrNull(item.categoryParentName),
+                    accountName = normalizeCached(item.accountName),
+                    counterpartyAccountName = normalizeCachedOrNull(item.counterpartyAccountName),
                     kindLabel = normalizedKindLabels[item.kind],
-                    plainAmount = formatPlainAmount(item.amountMinor, item.fractionDigits),
-                    trimmedAmount = formatTrimmedAmount(item.amountMinor, item.fractionDigits),
+                    plainAmount = amountDecimal.toPlainString(),
+                    trimmedAmount = amountDecimal.stripTrailingZeros().toPlainString(),
+                    amountBigDecimal = amountDecimal,
                     currencyLower = item.currency.lowercase(Locale.ROOT),
                     monthNumber = month,
                 )
@@ -238,7 +315,6 @@ class TransactionSearchIndex private constructor(
             ActivityKind.EXPENSE to "Expense",
             ActivityKind.TRANSFER to "Transfer",
             ActivityKind.ADJUSTMENT to "Balance adjustment",
-            ActivityKind.DEBT to "Debt",
         )
 
         private fun buildMonthLabels(locale: Locale): Array<List<NormalizedText>> {
@@ -263,23 +339,6 @@ class TransactionSearchIndex private constructor(
     }
 }
 
-fun fuzzySearchTransactions(
-    items: List<ActivityItem>,
-    query: String,
-    kindFilter: ActivityKind? = null,
-    accountIdFilter: String? = null,
-    kindLabels: Map<ActivityKind, String> = mapOf(
-        ActivityKind.INCOME to "Income",
-        ActivityKind.EXPENSE to "Expense",
-        ActivityKind.TRANSFER to "Transfer",
-        ActivityKind.ADJUSTMENT to "Balance adjustment",
-        ActivityKind.DEBT to "Debt",
-    ),
-    locale: Locale = Locale.getDefault(),
-): List<TransactionSearchMatch> =
-    TransactionSearchIndex.build(items, kindLabels, locale)
-        .search(query, kindFilter, accountIdFilter)
-
 private fun normalizeQuery(query: String): String = Normalizer.normalize(
     query.trim().lowercase(Locale.ROOT),
     Normalizer.Form.NFD,
@@ -296,7 +355,6 @@ private enum class MatchedFieldKind {
     CATEGORY_PARENT,
     ACCOUNT,
     COUNTERPARTY_ACCOUNT,
-    EXTERNAL_COUNTERPARTY,
     KIND_LABEL,
     AMOUNT,
     DATE,
@@ -305,18 +363,19 @@ private enum class MatchedFieldKind {
 private fun scoreEntry(
     entry: IndexedActivityItem,
     fullNormalizedQuery: String,
-    tokens: List<String>,
+    tokens: List<PreparedQueryToken>,
     monthLabels: Array<List<NormalizedText>>,
 ): TransactionSearchMatch? {
     var totalScore = 0
-    val descriptionIndices = HashSet<Int>()
-    val categoryIndices = HashSet<Int>()
-    val categoryParentIndices = HashSet<Int>()
-    val accountIndices = HashSet<Int>()
-    val counterpartyAccountIndices = HashSet<Int>()
-    val kindLabelIndices = HashSet<Int>()
+    var descriptionIndices: MutableSet<Int>? = null
+    var categoryIndices: MutableSet<Int>? = null
+    var categoryParentIndices: MutableSet<Int>? = null
+    var accountIndices: MutableSet<Int>? = null
+    var counterpartyAccountIndices: MutableSet<Int>? = null
+    var kindLabelIndices: MutableSet<Int>? = null
 
-    for (token in tokens) {
+    for (preparedToken in tokens) {
+        val token = preparedToken.text
         var bestScore = 0
         var bestField: MatchedFieldKind? = null
         var bestIndices: IntArray? = null
@@ -342,17 +401,12 @@ private fun scoreEntry(
             weightPercent = 78,
         )
         considerText(
-            entry.externalCounterpartyName,
-            MatchedFieldKind.EXTERNAL_COUNTERPARTY,
-            weightPercent = 82,
-        )
-        considerText(
             entry.kindLabel,
             MatchedFieldKind.KIND_LABEL,
             weightPercent = if (entry.description == null) 80 else 65,
         )
 
-        val amountScore = matchAmountOrCurrency(token, entry)
+        val amountScore = matchAmountOrCurrency(preparedToken, entry)
         if (amountScore > 0) {
             val weighted = (amountScore * 84) / 100
             if (weighted > bestScore) {
@@ -362,7 +416,7 @@ private fun scoreEntry(
             }
         }
 
-        val dateScore = matchDate(token, entry, monthLabels)
+        val dateScore = matchDate(preparedToken, entry, monthLabels)
         if (dateScore > 0) {
             val weighted = (dateScore * 72) / 100
             if (weighted > bestScore) {
@@ -376,16 +430,33 @@ private fun scoreEntry(
 
         totalScore += bestScore
         bestIndices?.let { indices ->
-            when (bestField) {
-                MatchedFieldKind.DESCRIPTION -> indices.forEach(descriptionIndices::add)
-                MatchedFieldKind.CATEGORY -> indices.forEach(categoryIndices::add)
-                MatchedFieldKind.CATEGORY_PARENT -> indices.forEach(categoryParentIndices::add)
-                MatchedFieldKind.ACCOUNT -> indices.forEach(accountIndices::add)
-                MatchedFieldKind.COUNTERPARTY_ACCOUNT ->
-                    indices.forEach(counterpartyAccountIndices::add)
+            val target = when (bestField) {
+                MatchedFieldKind.DESCRIPTION ->
+                    descriptionIndices ?: HashSet<Int>(indices.size).also { descriptionIndices = it }
 
-                MatchedFieldKind.KIND_LABEL -> indices.forEach(kindLabelIndices::add)
-                else -> Unit
+                MatchedFieldKind.CATEGORY ->
+                    categoryIndices ?: HashSet<Int>(indices.size).also { categoryIndices = it }
+
+                MatchedFieldKind.CATEGORY_PARENT ->
+                    categoryParentIndices
+                        ?: HashSet<Int>(indices.size).also { categoryParentIndices = it }
+
+                MatchedFieldKind.ACCOUNT ->
+                    accountIndices ?: HashSet<Int>(indices.size).also { accountIndices = it }
+
+                MatchedFieldKind.COUNTERPARTY_ACCOUNT ->
+                    counterpartyAccountIndices
+                        ?: HashSet<Int>(indices.size).also { counterpartyAccountIndices = it }
+
+                MatchedFieldKind.KIND_LABEL ->
+                    kindLabelIndices ?: HashSet<Int>(indices.size).also { kindLabelIndices = it }
+
+                else -> null
+            }
+            if (target != null) {
+                for (index in indices) {
+                    target.add(index)
+                }
             }
         }
     }
@@ -395,19 +466,25 @@ private fun scoreEntry(
         val phraseMatch = matchContiguousSubstring(fullNormalizedQuery, entry.description)
         if (phraseMatch != null) {
             totalScore += 35
-            phraseMatch.matchedOriginalIndices.forEach(descriptionIndices::add)
+            val target = descriptionIndices
+                ?: HashSet<Int>(phraseMatch.matchedOriginalIndices.size).also {
+                    descriptionIndices = it
+                }
+            for (index in phraseMatch.matchedOriginalIndices) {
+                target.add(index)
+            }
         }
     }
 
     return TransactionSearchMatch(
         item = entry.item,
         score = totalScore,
-        descriptionMatchIndices = descriptionIndices,
-        categoryMatchIndices = categoryIndices,
-        categoryParentMatchIndices = categoryParentIndices,
-        accountMatchIndices = accountIndices,
-        counterpartyAccountMatchIndices = counterpartyAccountIndices,
-        kindLabelMatchIndices = kindLabelIndices,
+        descriptionMatchIndices = descriptionIndices ?: emptySet(),
+        categoryMatchIndices = categoryIndices ?: emptySet(),
+        categoryParentMatchIndices = categoryParentIndices ?: emptySet(),
+        accountMatchIndices = accountIndices ?: emptySet(),
+        counterpartyAccountMatchIndices = counterpartyAccountIndices ?: emptySet(),
+        kindLabelMatchIndices = kindLabelIndices ?: emptySet(),
     )
 }
 
@@ -592,12 +669,7 @@ private fun matchSubsequence(token: String, field: NormalizedText): FieldMatch? 
 
 private fun matchTypoWord(token: String, field: NormalizedText): FieldMatch? {
     val m = token.length
-    val maxDist = when {
-        m <= 2 -> return null
-        m == 3 -> 1
-        m <= 6 -> 1
-        else -> 2
-    }
+    val maxDist = if (m <= 6) 1 else 2
     val transpositionOnly = m == 3
 
     var bestScore = -1
@@ -749,30 +821,34 @@ internal fun damerauLevenshteinBounded(
     return prev[bLen]
 }
 
-private fun matchAmountOrCurrency(token: String, entry: IndexedActivityItem): Int {
+private fun matchAmountOrCurrency(token: PreparedQueryToken, entry: IndexedActivityItem): Int {
     // Exact ISO currency code match (e.g. "eur", "usd") so short prefixes like "eu"
     // don't flood results with every transaction in that currency.
-    if (token.length == 3 && token.all(Char::isLetter)) {
-        return if (entry.currencyLower == token) 130 else 0
+    if (token.isCurrencyCode) {
+        return if (entry.currencyLower == token.text) 130 else 0
     }
 
-    val candidates = cleanNumericTokenCandidates(token)
+    val candidates = token.numericCandidates
     if (candidates.isEmpty()) return 0
     var best = 0
-    for (cleaned in candidates) {
-        val score = scoreCleanedAmount(cleaned, entry)
+    for (candidate in candidates) {
+        val score = scoreCleanedAmount(candidate, entry)
         if (score > best) best = score
     }
     return best
 }
 
-private fun scoreCleanedAmount(cleaned: String, entry: IndexedActivityItem): Int {
+private fun scoreCleanedAmount(
+    candidate: NumericTokenCandidate,
+    entry: IndexedActivityItem,
+): Int {
+    val cleaned = candidate.cleaned
     if (cleaned == entry.plainAmount || cleaned == entry.trimmedAmount) {
         return 155
     }
     // Check numeric equivalence when decimal places differ (e.g. "12.5" vs "12.50")
-    val parsedToken = cleaned.toBigDecimalOrNull()
-    val parsedEntry = entry.plainAmount.toBigDecimalOrNull()
+    val parsedToken = candidate.decimal
+    val parsedEntry = entry.amountBigDecimal
     if (parsedToken != null && parsedEntry != null && parsedToken.compareTo(parsedEntry) == 0) {
         return 150
     }
@@ -860,7 +936,7 @@ private fun isGroupedThousands(text: String, separator: Char): Boolean {
 }
 
 private fun matchDate(
-    token: String,
+    token: PreparedQueryToken,
     entry: IndexedActivityItem,
     monthLabels: Array<List<NormalizedText>>,
 ): Int {
@@ -869,28 +945,27 @@ private fun matchDate(
     // - Explicit date fragments with separator (e.g. "2026-03", "03-14", "03/14")
     // Avoid matching bare 2-digit numbers like "20" or "26" against "2026-..." so numeric
     // amount searches don't flood with every transaction from that year/day.
-    if (token.all { it.isDigit() || it == '-' || it == '/' }) {
+    if (token.isDateToken) {
         val date = entry.item.localDate
-        val hasSeparator = token.contains('-') || token.contains('/')
-        if (hasSeparator && token.length >= 3) {
-            val isoToken = token.replace('/', '-')
+        val isoToken = token.isoDateToken
+        if (isoToken != null) {
             if (date == isoToken) return 145
             if (date.startsWith(isoToken)) return 115
             if (date.contains(isoToken)) return 90
-        } else if (!hasSeparator && token.length == 4 && date.startsWith(token)) {
+        } else if (!token.hasDateSeparator && token.text.length == 4 && date.startsWith(token.text)) {
             return 115
         }
     }
 
     // Match localized month name by exact or prefix (e.g. "march", "mar", "marzo", "dic")
     val month = entry.monthNumber
-    if (month in 1..12 && token.length >= 3 && token.all(Char::isLetter)) {
+    if (month in 1..12 && token.isMonthToken) {
         var best = 0
         for (label in monthLabels[month]) {
             val normalized = label.normalized
             val score = when {
-                normalized == token -> 140
-                normalized.startsWith(token) -> 110
+                normalized == token.text -> 140
+                normalized.startsWith(token.text) -> 110
                 else -> 0
             }
             if (score > best) best = score

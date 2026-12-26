@@ -76,12 +76,30 @@ class DebtFilteringTest {
     @Test
     fun sortsOverdueDebtsFirst() {
         val debts = listOf(
-            debt("a1", "alice", "Alice", DebtDirection.LENT, 100_00L),
-            debt("b1", "bob", "Bob", DebtDirection.LENT, 100_00L, dueDate = "2026-10-20"),
+            debt("no-due-old", "alice", "Alice", DebtDirection.LENT, 100_00L, openedAt = 1_000L),
+            debt(
+                "upcoming",
+                "carol",
+                "Carol",
+                DebtDirection.LENT,
+                50_00L,
+                dueDate = "2026-10-25",
+                openedAt = 500L,
+            ),
+            debt("no-due-new", "dave", "Dave", DebtDirection.LENT, 75_00L, openedAt = 2_000L),
+            debt(
+                "overdue",
+                "bob",
+                "Bob",
+                DebtDirection.LENT,
+                100_00L,
+                dueDate = "2026-10-20",
+                openedAt = 100L,
+            ),
         )
 
         assertEquals(
-            listOf("b1", "a1"),
+            listOf("overdue", "upcoming", "no-due-new", "no-due-old"),
             filterDebts(debts, null, DebtStatusFilter.OPEN, today).map(DebtSummary::id),
         )
     }
@@ -89,15 +107,15 @@ class DebtFilteringTest {
     @Test
     fun filterOptionsAreDistinctAndSortedByName() {
         val debts = listOf(
+            debt("b1", "bob", "bob", DebtDirection.LENT, 25_00L),
             debt("a1", "alice", "Alice", DebtDirection.LENT, 100_00L),
-            debt("b1", "bob", "Bob", DebtDirection.LENT, 25_00L),
             debt("b2", "bob", "Bob", DebtDirection.BORROWED, 10_00L),
         )
 
         assertEquals(
             listOf(
                 CounterpartyFilterOption("alice", "Alice"),
-                CounterpartyFilterOption("bob", "Bob")
+                CounterpartyFilterOption("bob", "bob"),
             ),
             counterpartyFilterOptions(debts),
         )
@@ -151,6 +169,7 @@ class DebtFilteringTest {
         repaid: Long = 0L,
         currency: String = "USD",
         dueDate: String? = null,
+        openedAt: Long = 0L,
     ) = DebtSummary(
         id = id,
         counterpartyId = counterpartyId,
@@ -161,7 +180,7 @@ class DebtFilteringTest {
         principalMinor = principalMinor,
         repaidMinor = repaid,
         currency = currency,
-        openedAt = 0L,
+        openedAt = openedAt,
         localDate = "2026-01-01",
         dueDate = dueDate,
         note = null,

@@ -269,8 +269,16 @@ fun rememberDenaroAppState(
 
 @Composable
 fun DenaroAppPreloader(state: DenaroAppState) {
-    val homeState by state.homeViewModel.uiState.collectAsStateWithLifecycle()
-    if (shouldPreloadSecondaryTopLevel(homeState)) {
+    var preloadUnlocked by remember(state.session.id) { mutableStateOf(false) }
+    if (!preloadUnlocked) {
+        val homeState by state.homeViewModel.uiState.collectAsStateWithLifecycle()
+        if (shouldPreloadSecondaryTopLevel(homeState)) {
+            LaunchedEffect(state.session.id) {
+                preloadUnlocked = true
+            }
+        }
+    }
+    if (preloadUnlocked) {
         SecondaryTopLevelPreloader(state)
     }
 }
@@ -619,9 +627,7 @@ private fun SessionDenaroApp(
                         activityBackStack.add(ActivityEditorRoute())
                     },
                     onActivityClick = { item ->
-                        if (item.kind == ActivityKind.DEBT && item.debtId != null) {
-                            activityBackStack.add(DebtDetailRoute(item.debtId))
-                        } else if (item.kind == ActivityKind.ADJUSTMENT) {
+                        if (item.kind == ActivityKind.ADJUSTMENT) {
                             activityBackStack.add(BalanceAdjustmentDetailRoute(item.id))
                         } else {
                             activityBackStack.add(item.editorRoute())
@@ -636,7 +642,6 @@ private fun SessionDenaroApp(
                     ActivityKind.EXPENSE to stringResource(R.string.expense),
                     ActivityKind.TRANSFER to stringResource(R.string.transfer),
                     ActivityKind.ADJUSTMENT to stringResource(R.string.balance_adjustment),
-                    ActivityKind.DEBT to stringResource(R.string.debt_or_credit),
                 )
                 val searchViewModel: TransactionSearchViewModel = viewModel(
                     key = "transaction-search-${session.id}-${appLocale.toLanguageTag()}",
@@ -653,9 +658,7 @@ private fun SessionDenaroApp(
                     amountVisibility = preferences.amountVisibility,
                     onBack = onBackButton,
                     onActivityClick = { item ->
-                        if (item.kind == ActivityKind.DEBT && item.debtId != null) {
-                            backStack.add(DebtDetailRoute(item.debtId))
-                        } else if (item.kind == ActivityKind.ADJUSTMENT) {
+                        if (item.kind == ActivityKind.ADJUSTMENT) {
                             backStack.add(BalanceAdjustmentDetailRoute(item.id))
                         } else {
                             backStack.add(item.editorRoute())

@@ -1,4 +1,5 @@
-- Mejorado el diseño horizontal con barra de navegación lateral, ancho legible y diálogos, selectores y pantallas vacías desplazables.
-- Conservados los cambios sin guardar, diálogos y desplazamiento al girar la pantalla.
-- Mejorados las etiquetas TalkBack, áreas táctiles y fuentes grandes.
-- Corregidos el cambio de idioma en Google Play, CSV de deudas, migraciones, cuentas archivadas, copias de seguridad y búsqueda.
+- Inicio, búsqueda de transacciones y desplazamiento de actividad más rápidos.
+- Diseño horizontal mejorado con barra lateral, ancho legible y diálogos y selectores desplazables.
+- Conservados cambios sin guardar, diálogos y desplazamiento al girar la pantalla.
+- Mejorados etiquetas TalkBack, áreas táctiles y fuentes grandes.
+- Corregidos cambio de idioma, CSV de deudas, migraciones, cuentas archivadas, copias de seguridad y búsqueda.

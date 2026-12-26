@@ -1,5 +1,6 @@
 package it.rfmariano.denaro.data.finance
 
+import it.rfmariano.denaro.data.local.DebtDirection
 import it.rfmariano.denaro.data.local.TransactionType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,17 +42,7 @@ class DemoFixtureTest {
         val second = demoFixture(referenceDate, zone, italian = false)
 
         assertEquals(first, second)
-        val accountIds = first.accounts.mapTo(mutableSetOf()) { it.id }
-        val categoryIds = first.categories.mapTo(mutableSetOf()) { it.id }
-        assertTrue(first.transactions.all { it.accountId in accountIds })
-        assertTrue(first.transactions.all { it.categoryId in categoryIds })
-        assertTrue(first.transfers.all { it.fromAccountId in accountIds && it.toAccountId in accountIds })
-        assertTrue(first.rules.all { it.accountId in accountIds && it.categoryId in categoryIds })
-        assertTrue(first.categories.all { it.parentId == null || it.parentId in categoryIds })
-        val counterpartyIds = first.counterparties.mapTo(mutableSetOf()) { it.id }
-        val debtIds = first.debts.mapTo(mutableSetOf()) { it.id }
-        assertTrue(first.debts.all { it.accountId in accountIds && it.counterpartyId in counterpartyIds })
-        assertTrue(first.repayments.all { it.debtId in debtIds && it.accountId in accountIds })
+        assertReferentiallyValid(first)
     }
 
     @Test
@@ -153,14 +144,43 @@ class DemoFixtureTest {
 
     @Test
     fun fixtureKeepsSavingsAccountsWithTargetsAboveTheirBalances() {
-        val savings = demoFixture(referenceDate, zone, italian = false)
-            .accounts
-            .filter { it.isSavings }
+        val fixture = demoFixture(referenceDate, zone, italian = false)
+        val savings = fixture.accounts.filter { it.isSavings }
+        val debtDirectionById = fixture.debts.associate { it.id to it.direction }
 
         assertTrue(savings.isNotEmpty())
         savings.forEach { account ->
-            assertNotNull(account.savingsTargetMinor)
-            assertTrue((account.savingsTargetMinor ?: 0) > account.openingBalanceMinor)
+            val target = account.savingsTargetMinor
+            assertNotNull(target)
+            val balance = account.openingBalanceMinor +
+                fixture.transactions.filter { it.accountId == account.id }.sumOf { tx ->
+                    if (tx.type == TransactionType.INCOME) tx.amountMinor else -tx.amountMinor
+                } +
+                fixture.transfers.sumOf { transfer ->
+                    when (account.id) {
+                        transfer.toAccountId -> transfer.amountMinor
+                        transfer.fromAccountId -> -transfer.amountMinor
+                        else -> 0L
+                    }
+                } +
+                fixture.debts.filter { it.accountId == account.id }.sumOf { debt ->
+                    if (debt.direction == DebtDirection.BORROWED) {
+                        debt.principalMinor
+                    } else {
+                        -debt.principalMinor
+                    }
+                } +
+                fixture.repayments.filter { it.accountId == account.id }.sumOf { repayment ->
+                    if (debtDirectionById.getValue(repayment.debtId) == DebtDirection.BORROWED) {
+                        -repayment.amountMinor
+                    } else {
+                        repayment.amountMinor
+                    }
+                }
+            assertTrue(
+                "${account.id} target $target should exceed actual balance $balance",
+                requireNotNull(target) > balance,
+            )
         }
     }
 
@@ -187,21 +207,25 @@ class DemoFixtureTest {
         assertFalse(italian.transactions.any { LocalDate.parse(it.localDate) > referenceDate })
         assertFalse(spanish.transactions.any { LocalDate.parse(it.localDate) > referenceDate })
 
-        val accountIds = spanish.accounts.mapTo(mutableSetOf()) { it.id }
-        val categoryIds = spanish.categories.mapTo(mutableSetOf()) { it.id }
-        val counterpartyIds = spanish.counterparties.mapTo(mutableSetOf()) { it.id }
-        val debtIds = spanish.debts.mapTo(mutableSetOf()) { it.id }
         assertEquals(english.accounts.map { it.id }, spanish.accounts.map { it.id })
         assertEquals(english.categories.map { it.id }, spanish.categories.map { it.id })
         assertEquals(
             english.transactions.map { Triple(it.id, it.amountMinor, it.localDate) },
             spanish.transactions.map { Triple(it.id, it.amountMinor, it.localDate) },
         )
-        assertTrue(spanish.transactions.all { it.accountId in accountIds && it.categoryId in categoryIds })
-        assertTrue(spanish.transfers.all { it.fromAccountId in accountIds && it.toAccountId in accountIds })
-        assertTrue(spanish.rules.all { it.accountId in accountIds && it.categoryId in categoryIds })
-        assertTrue(spanish.categories.all { it.parentId == null || it.parentId in categoryIds })
-        assertTrue(spanish.debts.all { it.accountId in accountIds && it.counterpartyId in counterpartyIds })
-        assertTrue(spanish.repayments.all { it.debtId in debtIds && it.accountId in accountIds })
+        assertReferentiallyValid(spanish)
+    }
+
+    private fun assertReferentiallyValid(fixture: DemoFixture) {
+        val accountIds = fixture.accounts.mapTo(mutableSetOf()) { it.id }
+        val categoryIds = fixture.categories.mapTo(mutableSetOf()) { it.id }
+        val counterpartyIds = fixture.counterparties.mapTo(mutableSetOf()) { it.id }
+        val debtIds = fixture.debts.mapTo(mutableSetOf()) { it.id }
+        assertTrue(fixture.transactions.all { it.accountId in accountIds && it.categoryId in categoryIds })
+        assertTrue(fixture.transfers.all { it.fromAccountId in accountIds && it.toAccountId in accountIds })
+        assertTrue(fixture.rules.all { it.accountId in accountIds && it.categoryId in categoryIds })
+        assertTrue(fixture.categories.all { it.parentId == null || it.parentId in categoryIds })
+        assertTrue(fixture.debts.all { it.accountId in accountIds && it.counterpartyId in counterpartyIds })
+        assertTrue(fixture.repayments.all { it.debtId in debtIds && it.accountId in accountIds })
     }
 }

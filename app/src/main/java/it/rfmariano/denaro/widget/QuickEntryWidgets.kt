@@ -10,7 +10,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
@@ -24,7 +23,6 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.color.ColorProvider
-import androidx.glance.color.colorProviders
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.ColumnScope
@@ -98,9 +96,7 @@ private class QuickEntryGlanceWidget(
 
     override suspend fun provideGlance(context: Context, id: androidx.glance.GlanceId) {
         provideContent {
-            GlanceTheme(colors = DenaroWidgetColorsProvider) {
-                QuickEntryWidgetContent(kind)
-            }
+            QuickEntryWidgetContent(kind)
         }
     }
 }
@@ -131,7 +127,12 @@ internal fun QuickEntryWidgetContent(kind: QuickWidgetKind) {
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(GlanceTheme.colors.widgetBackground)
+            .background(
+                ColorProvider(
+                    LightColorScheme.surfaceContainerLow,
+                    DarkColorScheme.surfaceContainer,
+                ),
+            )
             .cornerRadius(28.dp)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -256,78 +257,3 @@ private fun QuickEntryAction.visual(): ActionVisual = when (this) {
         darkTile = DarkColorScheme.secondaryContainer,
     )
 }
-
-private val DenaroWidgetColorsProvider = colorProviders(
-    primary = ColorProvider(LightColorScheme.primary, DarkColorScheme.primary),
-    onPrimary = ColorProvider(LightColorScheme.onPrimary, DarkColorScheme.onPrimary),
-    primaryContainer = ColorProvider(
-        LightColorScheme.primaryContainer,
-        DarkColorScheme.primaryContainer,
-    ),
-    onPrimaryContainer = ColorProvider(
-        LightColorScheme.onPrimaryContainer,
-        DarkColorScheme.onPrimaryContainer,
-    ),
-    secondary = ColorProvider(LightColorScheme.secondary, DarkColorScheme.secondary),
-    onSecondary = ColorProvider(LightColorScheme.onSecondary, DarkColorScheme.onSecondary),
-    secondaryContainer = ColorProvider(
-        LightColorScheme.secondaryContainer,
-        DarkColorScheme.secondaryContainer,
-    ),
-    onSecondaryContainer = ColorProvider(
-        LightColorScheme.onSecondaryContainer,
-        DarkColorScheme.onSecondaryContainer,
-    ),
-    tertiary = ColorProvider(LightColorScheme.tertiary, DarkColorScheme.tertiary),
-    onTertiary = ColorProvider(LightColorScheme.onTertiary, DarkColorScheme.onTertiary),
-    tertiaryContainer = ColorProvider(
-        LightColorScheme.tertiaryContainer,
-        DarkColorScheme.tertiaryContainer,
-    ),
-    onTertiaryContainer = ColorProvider(
-        LightColorScheme.onTertiaryContainer,
-        DarkColorScheme.onTertiaryContainer,
-    ),
-    error = ColorProvider(LightColorScheme.error, DarkColorScheme.error),
-    errorContainer = ColorProvider(
-        LightColorScheme.errorContainer,
-        DarkColorScheme.errorContainer,
-    ),
-    onError = ColorProvider(LightColorScheme.onError, DarkColorScheme.onError),
-    onErrorContainer = ColorProvider(
-        LightColorScheme.onErrorContainer,
-        DarkColorScheme.onErrorContainer,
-    ),
-    background = ColorProvider(
-        LightColorScheme.surfaceContainerLow,
-        DarkColorScheme.surfaceContainerLow
-    ),
-    onBackground = ColorProvider(LightColorScheme.onSurface, DarkColorScheme.onSurface),
-    surface = ColorProvider(LightColorScheme.surfaceContainer, DarkColorScheme.surfaceContainer),
-    onSurface = ColorProvider(LightColorScheme.onSurface, DarkColorScheme.onSurface),
-    surfaceVariant = ColorProvider(
-        LightColorScheme.surfaceContainerHigh,
-        DarkColorScheme.surfaceContainerHigh,
-    ),
-    onSurfaceVariant = ColorProvider(
-        LightColorScheme.onSurfaceVariant,
-        DarkColorScheme.onSurfaceVariant,
-    ),
-    outline = ColorProvider(LightColorScheme.outline, DarkColorScheme.outline),
-    inverseOnSurface = ColorProvider(
-        LightColorScheme.inverseOnSurface,
-        DarkColorScheme.inverseOnSurface,
-    ),
-    inverseSurface = ColorProvider(
-        LightColorScheme.inverseSurface,
-        DarkColorScheme.inverseSurface,
-    ),
-    inversePrimary = ColorProvider(
-        LightColorScheme.inversePrimary,
-        DarkColorScheme.inversePrimary,
-    ),
-    widgetBackground = ColorProvider(
-        LightColorScheme.surfaceContainerLow,
-        DarkColorScheme.surfaceContainer,
-    ),
-)

@@ -8,7 +8,6 @@
     <string name="widget_quick_debt_description">Registra un debito o un credito dalla schermata Home</string>
     <string name="borrow">Debito</string>
     <string name="lend">Credito</string>
-    <string name="migration_progress">Preparazione dei dati…</string>
     <string name="migration_failed">Impossibile migrare i dati esistenti.</string>
     <string name="retry">Riprova</string>
     <string name="loading">Caricamento</string>
@@ -19,7 +18,6 @@
     <string name="current_balance">Saldo attuale</string>
     <string name="balances">Saldi</string>
     <string name="recent_activity">Movimenti recenti</string>
-    <string name="see_all">Vedi tutti</string>
     <string name="no_accounts">Nessun conto</string>
     <string name="no_accounts_description">Crea un conto per iniziare a gestire il tuo denaro.</string>
     <string name="add_account">Aggiungi conto</string>
@@ -50,10 +48,8 @@
     <string name="transfer">Trasferimento</string>
     <string name="debt">Debito</string>
     <string name="debts">Debiti</string>
-    <string name="credit">Credito</string>
     <string name="debt_or_credit">Debito / Credito</string>
     <string name="debts_and_credits">Debiti e crediti</string>
-    <string name="movements">Movimenti</string>
     <string name="borrowed">Debito</string>
     <string name="lent">Credito</string>
     <string name="borrowed_from">Debito verso %1$s</string>

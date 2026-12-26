@@ -37,11 +37,13 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -62,9 +64,7 @@ import it.rfmariano.denaro.R
 import it.rfmariano.denaro.data.finance.AccountSummary
 import it.rfmariano.denaro.data.finance.ActivityItem
 import it.rfmariano.denaro.data.finance.ActivityKind
-import it.rfmariano.denaro.data.finance.DebtMovementKind
 import it.rfmariano.denaro.data.finance.Money
-import it.rfmariano.denaro.data.local.DebtDirection
 import it.rfmariano.denaro.data.preferences.AmountVisibility
 import it.rfmariano.denaro.data.preferences.DefaultHideMode
 import it.rfmariano.denaro.ui.theme.denaroColors
@@ -73,6 +73,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 @Composable
 fun AmountVisibilityAction(
@@ -270,17 +272,12 @@ fun ActivityRow(
         ActivityKind.INCOME -> positiveColor
         ActivityKind.EXPENSE -> MaterialTheme.colorScheme.error
         ActivityKind.TRANSFER -> MaterialTheme.colorScheme.onSurface
-        ActivityKind.ADJUSTMENT, ActivityKind.DEBT ->
+        ActivityKind.ADJUSTMENT ->
             if (signedAmount >= 0) positiveColor else MaterialTheme.colorScheme.error
     }
     val supportingText = supportingTextOverride ?: when (item.kind) {
         ActivityKind.TRANSFER ->
             "${item.accountName} → ${item.counterpartyAccountName.orEmpty()}"
-
-        ActivityKind.DEBT -> listOfNotNull(
-            item.accountName,
-            item.externalCounterpartyName,
-        ).joinToString(" · ")
 
         ActivityKind.ADJUSTMENT -> item.accountName
         else -> listOfNotNull(item.accountName, item.categoryName).joinToString(" · ")
@@ -290,27 +287,6 @@ fun ActivityRow(
         ActivityKind.EXPENSE -> stringResource(R.string.expense)
         ActivityKind.TRANSFER -> stringResource(R.string.transfer)
         ActivityKind.ADJUSTMENT -> stringResource(R.string.balance_adjustment)
-        ActivityKind.DEBT -> when (item.debtMovement) {
-            DebtMovementKind.OPENING -> stringResource(
-                if (item.debtDirection == DebtDirection.BORROWED) {
-                    R.string.borrowed_from
-                } else {
-                    R.string.lent_to
-                },
-                item.externalCounterpartyName.orEmpty(),
-            )
-
-            DebtMovementKind.REPAYMENT -> stringResource(
-                if (item.debtDirection == DebtDirection.BORROWED) {
-                    R.string.repaid_to
-                } else {
-                    R.string.repaid_by
-                },
-                item.externalCounterpartyName.orEmpty(),
-            )
-
-            null -> stringResource(R.string.debt_or_credit)
-        }
     }
 
     SegmentedListItem(
@@ -400,16 +376,6 @@ internal fun ActivityItem.signedAmount(
                 -amountMinor
             }
         }
-
-        ActivityKind.DEBT -> when {
-            debtDirection == DebtDirection.BORROWED &&
-                    debtMovement == DebtMovementKind.OPENING -> amountMinor
-
-            debtDirection == DebtDirection.LENT &&
-                    debtMovement == DebtMovementKind.REPAYMENT -> amountMinor
-
-            else -> -amountMinor
-        }
     }
 
 @Composable
@@ -419,21 +385,18 @@ private fun ActivityIcon(kind: ActivityKind) {
         ActivityKind.EXPENSE -> R.drawable.ms_arrow_upward
         ActivityKind.TRANSFER -> R.drawable.ms_swap_vert
         ActivityKind.ADJUSTMENT -> R.drawable.ms_balance
-        ActivityKind.DEBT -> R.drawable.ms_handshake
     }
     val containerColor = when (kind) {
         ActivityKind.INCOME -> MaterialTheme.denaroColors.positiveContainer
         ActivityKind.EXPENSE -> MaterialTheme.colorScheme.errorContainer
         ActivityKind.TRANSFER -> MaterialTheme.colorScheme.tertiaryContainer
         ActivityKind.ADJUSTMENT -> MaterialTheme.colorScheme.secondaryContainer
-        ActivityKind.DEBT -> MaterialTheme.colorScheme.secondaryContainer
     }
     val contentColor = when (kind) {
         ActivityKind.INCOME -> MaterialTheme.denaroColors.onPositiveContainer
         ActivityKind.EXPENSE -> MaterialTheme.colorScheme.onErrorContainer
         ActivityKind.TRANSFER -> MaterialTheme.colorScheme.onTertiaryContainer
         ActivityKind.ADJUSTMENT -> MaterialTheme.colorScheme.onSecondaryContainer
-        ActivityKind.DEBT -> MaterialTheme.colorScheme.onSecondaryContainer
     }
     DenaroIconBadge(
         icon = icon,
@@ -517,14 +480,14 @@ fun EmptyState(
 
 @Composable
 fun HomeLoadingSkeleton(modifier: Modifier = Modifier) {
-    val alpha = rememberSkeletonAlpha()
+    val alphaState = rememberSkeletonAlpha()
     LoadingSkeletonContainer(modifier) {
         SkeletonBlock(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .height(136.dp),
-            alpha = alpha,
+            alphaState = alphaState,
             radius = 28.dp,
         )
         Spacer(Modifier.height(8.dp))
@@ -533,18 +496,18 @@ fun HomeLoadingSkeleton(modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .height(52.dp),
-            alpha = alpha,
+            alphaState = alphaState,
             radius = 24.dp,
         )
         Spacer(Modifier.height(12.dp))
-        SkeletonSectionHeader(alpha)
-        repeat(4) { AccountSkeletonRow(alpha) }
+        SkeletonSectionHeader(alphaState)
+        repeat(4) { AccountSkeletonRow(alphaState) }
     }
 }
 
 @Composable
 fun DashboardLoadingSkeleton(modifier: Modifier = Modifier) {
-    val alpha = rememberSkeletonAlpha()
+    val alphaState = rememberSkeletonAlpha()
     LoadingSkeletonContainer(modifier) {
         Row(
             modifier = Modifier
@@ -557,7 +520,7 @@ fun DashboardLoadingSkeleton(modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .weight(1f)
                         .height(82.dp),
-                    alpha = alpha,
+                    alphaState = alphaState,
                     radius = 20.dp,
                 )
             }
@@ -567,11 +530,11 @@ fun DashboardLoadingSkeleton(modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .height(220.dp),
-            alpha = alpha,
+            alphaState = alphaState,
             radius = 28.dp,
         )
-        SkeletonSectionHeader(alpha)
-        repeat(3) { ActivitySkeletonRow(alpha) }
+        SkeletonSectionHeader(alphaState)
+        repeat(3) { ActivitySkeletonRow(alphaState) }
     }
 }
 
@@ -580,26 +543,26 @@ fun AccountListLoadingSkeleton(
     modifier: Modifier = Modifier,
     rowCount: Int = 7,
 ) {
-    val alpha = rememberSkeletonAlpha()
+    val alphaState = rememberSkeletonAlpha()
     LoadingSkeletonContainer(modifier) {
-        repeat(rowCount) { AccountSkeletonRow(alpha) }
+        repeat(rowCount) { AccountSkeletonRow(alphaState) }
     }
 }
 
 @Composable
 fun AccountDetailLoadingSkeleton(modifier: Modifier = Modifier) {
-    val alpha = rememberSkeletonAlpha()
+    val alphaState = rememberSkeletonAlpha()
     LoadingSkeletonContainer(modifier) {
         SkeletonBlock(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp)
                 .height(168.dp),
-            alpha = alpha,
+            alphaState = alphaState,
             radius = 28.dp,
         )
-        SkeletonSectionHeader(alpha)
-        repeat(3) { ActivitySkeletonRow(alpha) }
+        SkeletonSectionHeader(alphaState)
+        repeat(3) { ActivitySkeletonRow(alphaState) }
     }
 }
 
@@ -608,9 +571,9 @@ fun ActivityLoadingSkeleton(
     modifier: Modifier = Modifier,
     rowCount: Int = 7,
 ) {
-    val alpha = rememberSkeletonAlpha()
+    val alphaState = rememberSkeletonAlpha()
     LoadingSkeletonContainer(modifier) {
-        repeat(rowCount) { ActivitySkeletonRow(alpha) }
+        repeat(rowCount) { ActivitySkeletonRow(alphaState) }
     }
 }
 
@@ -629,7 +592,7 @@ private fun LoadingSkeletonContainer(
 }
 
 @Composable
-private fun AccountSkeletonRow(alpha: Float) {
+private fun AccountSkeletonRow(alphaState: State<Float>) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -641,34 +604,34 @@ private fun AccountSkeletonRow(alpha: Float) {
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SkeletonBlock(Modifier.size(42.dp), alpha, radius = 14.dp)
+        SkeletonBlock(Modifier.size(42.dp), alphaState, radius = 14.dp)
         Spacer(Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             SkeletonBlock(
                 modifier = Modifier
                     .width(132.dp)
                     .height(17.dp),
-                alpha = alpha,
+                alphaState = alphaState,
             )
             Spacer(Modifier.height(8.dp))
             SkeletonBlock(
                 modifier = Modifier
                     .width(164.dp)
                     .height(13.dp),
-                alpha = alpha,
+                alphaState = alphaState,
             )
         }
         SkeletonBlock(
             modifier = Modifier
                 .width(88.dp)
                 .height(18.dp),
-            alpha = alpha,
+            alphaState = alphaState,
         )
     }
 }
 
 @Composable
-private fun ActivitySkeletonRow(alpha: Float) {
+private fun ActivitySkeletonRow(alphaState: State<Float>) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -680,21 +643,21 @@ private fun ActivitySkeletonRow(alpha: Float) {
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SkeletonBlock(Modifier.size(42.dp), alpha, radius = 14.dp)
+        SkeletonBlock(Modifier.size(42.dp), alphaState, radius = 14.dp)
         Spacer(Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             SkeletonBlock(
                 modifier = Modifier
                     .width(150.dp)
                     .height(17.dp),
-                alpha = alpha,
+                alphaState = alphaState,
             )
             Spacer(Modifier.height(8.dp))
             SkeletonBlock(
                 modifier = Modifier
                     .width(104.dp)
                     .height(13.dp),
-                alpha = alpha,
+                alphaState = alphaState,
             )
         }
         Column(horizontalAlignment = Alignment.End) {
@@ -702,48 +665,49 @@ private fun ActivitySkeletonRow(alpha: Float) {
                 modifier = Modifier
                     .width(82.dp)
                     .height(17.dp),
-                alpha = alpha,
+                alphaState = alphaState,
             )
             Spacer(Modifier.height(8.dp))
             SkeletonBlock(
                 modifier = Modifier
                     .width(68.dp)
                     .height(13.dp),
-                alpha = alpha,
+                alphaState = alphaState,
             )
         }
     }
 }
 
 @Composable
-private fun SkeletonSectionHeader(alpha: Float) {
+private fun SkeletonSectionHeader(alphaState: State<Float>) {
     SkeletonBlock(
         modifier = Modifier
             .padding(horizontal = 20.dp, vertical = 12.dp)
             .width(116.dp)
             .height(17.dp),
-        alpha = alpha,
+        alphaState = alphaState,
     )
 }
 
 @Composable
 private fun SkeletonBlock(
     modifier: Modifier,
-    alpha: Float,
+    alphaState: State<Float>,
     radius: androidx.compose.ui.unit.Dp = 8.dp,
 ) {
+    val shape = remember(radius) { RoundedCornerShape(radius) }
     Box(
         modifier = modifier
-            .alpha(alpha)
+            .graphicsLayer { alpha = alphaState.value }
             .background(
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                shape = RoundedCornerShape(radius),
+                shape = shape,
             ),
     )
 }
 
 @Composable
-private fun rememberSkeletonAlpha(): Float {
+private fun rememberSkeletonAlpha(): State<Float> {
     val transition = rememberInfiniteTransition(label = "skeleton pulse")
     return transition.animateFloat(
         initialValue = 0.42f,
@@ -753,9 +717,15 @@ private fun rememberSkeletonAlpha(): Float {
             repeatMode = RepeatMode.Reverse,
         ),
         label = "skeleton alpha",
-    ).value
+    )
 }
 
-fun Long.formattedDate(): String = DateTimeFormatter
-    .ofLocalizedDate(FormatStyle.MEDIUM)
-    .format(Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate())
+private val mediumDateFormatters = ConcurrentHashMap<String, DateTimeFormatter>()
+
+fun Long.formattedDate(): String {
+    val locale = Locale.getDefault()
+    val formatter = mediumDateFormatters.computeIfAbsent(locale.toLanguageTag()) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
+    }
+    return formatter.format(Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate())
+}

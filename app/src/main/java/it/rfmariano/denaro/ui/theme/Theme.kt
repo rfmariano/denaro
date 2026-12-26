@@ -11,6 +11,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 
@@ -65,23 +66,24 @@ fun DenaroTheme(
 ) {
     val useDarkTheme = darkTheme ?: isSystemInDarkTheme()
     val context = LocalContext.current
-    val dynamicScheme = if (dynamicColor && supportsDynamicColor()) {
-        if (useDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else {
-        null
+    val colorScheme = remember(context, useDarkTheme, dynamicColor, amoledBlack) {
+        val dynamicScheme = if (dynamicColor && supportsDynamicColor()) {
+            if (useDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        } else {
+            null
+        }
+        resolveDenaroColorScheme(
+            useDarkTheme = useDarkTheme,
+            amoledBlack = amoledBlack,
+            dynamicColorScheme = dynamicScheme,
+        )
     }
-    val colorScheme = resolveDenaroColorScheme(
-        useDarkTheme = useDarkTheme,
-        amoledBlack = amoledBlack,
-        dynamicColorScheme = dynamicScheme,
-    )
     CompositionLocalProvider(
         LocalDenaroColors provides if (useDarkTheme) DarkExtendedColors else LightExtendedColors,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             motionScheme = MotionScheme.expressive(),
-            shapes = DenaroShapes,
             typography = Typography,
             content = content,
         )

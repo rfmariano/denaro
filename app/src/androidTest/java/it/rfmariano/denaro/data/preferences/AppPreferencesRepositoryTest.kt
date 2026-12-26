@@ -3,6 +3,8 @@ package it.rfmariano.denaro.data.preferences
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -30,6 +32,8 @@ class AppPreferencesRepositoryTest {
     @After
     fun tearDown() {
         preferences().edit().clear().commit()
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
     }
 
     @Test
@@ -91,26 +95,6 @@ class AppPreferencesRepositoryTest {
         reloaded = AppPreferencesRepository(context).state.value
         assertEquals(DefaultHideMode.ALL_AMOUNTS, reloaded.defaultHideMode)
         assertEquals(AmountVisibility.DISCREET, reloaded.amountVisibility)
-    }
-
-    @Test
-    fun restoredPreferencesSurviveRepositoryRecreation() {
-        val repository = AppPreferencesRepository(context)
-
-        repository.restoreGeneralPreferences(
-            AppPreferences(
-                amoledBlack = true,
-                showAllCurrencies = true,
-                amountVisibility = AmountVisibility.DISCREET,
-                defaultHideMode = DefaultHideMode.ALL_AMOUNTS,
-            ),
-        )
-
-        val restored = AppPreferencesRepository(context).state.value
-        assertTrue(restored.amoledBlack)
-        assertTrue(restored.showAllCurrencies)
-        assertEquals(AmountVisibility.DISCREET, restored.amountVisibility)
-        assertEquals(DefaultHideMode.ALL_AMOUNTS, restored.defaultHideMode)
     }
 
     @Test

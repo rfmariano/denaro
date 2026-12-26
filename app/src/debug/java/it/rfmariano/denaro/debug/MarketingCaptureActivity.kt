@@ -260,7 +260,6 @@ private fun CaptureContent(session: FinanceSession, scenario: CaptureScenario) {
                 ActivityKind.EXPENSE to stringResource(R.string.expense),
                 ActivityKind.TRANSFER to stringResource(R.string.transfer),
                 ActivityKind.ADJUSTMENT to stringResource(R.string.balance_adjustment),
-                ActivityKind.DEBT to stringResource(R.string.debt_or_credit),
             )
             val demoQuery = when (appLocale.language) {
                 "it", "es" -> "alim"

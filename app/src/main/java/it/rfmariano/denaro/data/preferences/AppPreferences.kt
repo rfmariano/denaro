@@ -238,40 +238,14 @@ class AppPreferencesRepository(context: Context) {
         applyTheme(_state.value.themeMode)
     }
 
-    fun restoreGeneralPreferences(value: AppPreferences) {
-        check(
-            preferences.edit()
-                .putString(KEY_THEME, value.themeMode.name)
-                .putBoolean(KEY_AMOLED_BLACK, value.amoledBlack)
-                .putBoolean(KEY_DYNAMIC_COLOR, value.dynamicColor)
-                .putString(KEY_LANGUAGE, value.language.name)
-                .putString(KEY_DEFAULT_SCREEN, value.defaultScreen.name)
-                .putString(KEY_AMOUNT_VISIBILITY, value.amountVisibility.name)
-                .putString(KEY_DEFAULT_HIDE_MODE, value.defaultHideMode.name)
-                .remove(KEY_LEGACY_AMOUNTS_VISIBLE)
-                .putBoolean(KEY_SHOW_ALL_CURRENCIES, value.showAllCurrencies)
-                .putString(KEY_STATEMENT_ACCOUNT_IDS, value.statementAccountIds?.joinToString(","))
-                .putString(KEY_STATEMENT_DATE_RANGE, value.statementDateRange.name)
-                .putString(KEY_STATEMENT_FROM_DATE, value.statementFromDate)
-                .putString(KEY_STATEMENT_TO_DATE, value.statementToDate)
-                .putString(
-                    KEY_STATEMENT_COLUMNS,
-                    value.statementColumns.joinToString(",") { it.name })
-                .putString(KEY_STATEMENT_LAYOUT, value.statementLayout.name)
-                .putBoolean(KEY_STATEMENT_ACCOUNT_COLUMN, value.statementAccountColumn)
-                .commit(),
-        ) { "Could not restore preferences" }
-        _state.value = value
-        applyTheme(value.themeMode)
-        applyLanguage(value.language)
-    }
-
     private fun update(block: AppPreferences.() -> AppPreferences) {
         _state.value = _state.value.block()
     }
 
     private fun readPreferences(): AppPreferences {
-        preferences.edit().remove(KEY_LEGACY_CURRENCY).apply()
+        if (preferences.contains(KEY_LEGACY_CURRENCY)) {
+            preferences.edit().remove(KEY_LEGACY_CURRENCY).apply()
+        }
         val theme = preferences.getString(KEY_THEME, null)
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: ThemeMode.SYSTEM
