@@ -101,6 +101,34 @@ class SharedTextParserTest {
         assertEquals(QuickEntryAction.INCOME, leadingPlusCredit?.action)
         assertEquals("50.00", leadingPlusCredit?.prefill?.amount)
         assertEquals("Marco", leadingPlusCredit?.prefill?.description)
+
+        val prefixedWordIso = SharedTextParser.parse("aEUR 10 Coffee")
+        assertEquals("10", prefixedWordIso?.prefill?.amount)
+        assertNull(prefixedWordIso?.prefill?.currencyHint)
+    }
+
+    @Test
+    fun parsesSpacelessIsoCurrencyCodes() {
+        val eurBefore = SharedTextParser.parse("Paid EUR12.50 at Esselunga")
+        assertEquals(QuickEntryAction.EXPENSE, eurBefore?.action)
+        assertEquals("12.50", eurBefore?.prefill?.amount)
+        assertEquals("EUR", eurBefore?.prefill?.currencyHint)
+        assertEquals("Esselunga", eurBefore?.prefill?.description)
+
+        val eurAfter = SharedTextParser.parse("12.50EUR Coffee")
+        assertEquals("12.50", eurAfter?.prefill?.amount)
+        assertEquals("EUR", eurAfter?.prefill?.currencyHint)
+        assertEquals("Coffee", eurAfter?.prefill?.description)
+
+        val usdAfter = SharedTextParser.parse("50USD Lunch")
+        assertEquals("50", usdAfter?.prefill?.amount)
+        assertEquals("USD", usdAfter?.prefill?.currencyHint)
+        assertEquals("Lunch", usdAfter?.prefill?.description)
+
+        val usdBefore = SharedTextParser.parse("USD50 Lunch")
+        assertEquals("50", usdBefore?.prefill?.amount)
+        assertEquals("USD", usdBefore?.prefill?.currencyHint)
+        assertEquals("Lunch", usdBefore?.prefill?.description)
     }
 
     @Test

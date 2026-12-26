@@ -19,6 +19,7 @@ import it.rfmariano.denaro.data.preferences.AppPreferencesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -129,10 +130,18 @@ internal class ExportStatementViewModel(
     }
 
     fun export(uri: Uri, labels: StatementLabels) {
-        val state = _uiState.value
+        var activeState: ExportStatementUiState? = null
+        _uiState.update { current ->
+            activeState = null
+            if (current.exporting || current.selectedAccountIds.isEmpty()) {
+                current
+            } else {
+                activeState = current
+                current.copy(exporting = true)
+            }
+        }
+        val state = activeState ?: return
         val accountIds = state.selectedAccountIds
-        if (accountIds.isEmpty()) return
-        _uiState.update { it.copy(exporting = true) }
         viewModelScope.launch {
             val result = try {
                 withContext(ioDispatcher) {
@@ -159,10 +168,16 @@ internal class ExportStatementViewModel(
                     }
                 }
                 ExportStatementResult.SUCCESS
+            } catch (error: CancellationException) {
+                withContext(NonCancellable + ioDispatcher) {
+                    runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+                }
+                throw error
             } catch (error: Throwable) {
-                if (error is CancellationException) throw error
                 Log.e("ExportStatement", "Failed to export statement", error)
-                runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+                withContext(ioDispatcher) {
+                    runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+                }
                 ExportStatementResult.FAILED
             }
             _uiState.update { it.copy(exporting = false, result = result) }

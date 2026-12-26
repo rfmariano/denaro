@@ -36,6 +36,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
@@ -494,9 +495,10 @@ private fun SessionDenaroApp(
         }
     }
     val navEntryDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
+    val viewModelStoreDecorator = rememberViewModelStoreNavEntryDecorator<NavKey>()
     val decoratedEntries = rememberDecoratedNavEntries(
         backStack = backStack,
-        entryDecorators = listOf(navEntryDecorator),
+        entryDecorators = listOf(navEntryDecorator, viewModelStoreDecorator),
         entryProvider = entryProvider {
             entry<HomeRoute> {
                 HomeRouteContent(

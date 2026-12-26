@@ -4,9 +4,16 @@ on:
   pull_request:
     branches:
       - main
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   checks:
@@ -15,16 +22,59 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Check changed paths
+        id: paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" != "pull_request" ]]; then
+            echo "run_gradle=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
+            echo "run_gradle=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mapfile -t changed < <(git diff --name-only HEAD^1 HEAD)
+          if (( ${#changed[@]} == 0 )); then
+            echo "run_gradle=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          run_gradle=false
+          for file in "${changed[@]}"; do
+            if [[ ! "$file" =~ ^(README\.md|LICENSE|docs/|app/src/main/play/|tools/) ]]; then
+              run_gradle=true
+              break
+            fi
+          done
+          echo "run_gradle=$run_gradle" >> "$GITHUB_OUTPUT"
+          if [[ "$run_gradle" == "false" ]]; then
+            echo "Docs/marketing-only PR detected; skipping Gradle build and lint."
+          fi
 
       - name: Set up Java 21
+        if: steps.paths.outputs.run_gradle == 'true'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
 
       - name: Validate Gradle wrapper
+        if: steps.paths.outputs.run_gradle == 'true'
         uses: gradle/actions/wrapper-validation@v6
 
+      - name: Set up Gradle
+        if: steps.paths.outputs.run_gradle == 'true'
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
       - name: Run unit tests and lint
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug
+        if: steps.paths.outputs.run_gradle == 'true'
+        run: |
+          ./gradlew --no-daemon \
+            -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" \
+            testDebugUnitTest lintDebug

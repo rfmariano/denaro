@@ -42,7 +42,8 @@ class LegacyTransformer(
             .filterNot { it.id in transferredIds }
             .filter { it.intervalValue != null || it.intervalUnit != null }
             .forEach { transaction ->
-                val rule = createRecurringRule(transaction, warnings)
+                val currency = bucketsById.getValue(transaction.bucketId).currency
+                val rule = createRecurringRule(transaction, currency, warnings)
                 if (rule != null) rulesByTransactionId[transaction.id] = rule
             }
 
@@ -53,7 +54,7 @@ class LegacyTransformer(
                 description = bucket.description?.trim()?.takeIf(String::isNotEmpty),
                 openingBalanceMinor = Money.convertMinorUnits(
                     bucket.initialBalanceMinor,
-                    2,
+                    LEGACY_SCALE,
                     Money.fractionDigitsForCurrency(bucket.currency),
                 ),
                 currency = bucket.currency,
@@ -75,7 +76,7 @@ class LegacyTransformer(
                     occurrenceKey = rule?.let { "legacy:${legacy.id}" },
                     amountMinor = Money.convertMinorUnits(
                         abs(legacy.amountMinor),
-                        2,
+                        LEGACY_SCALE,
                         Money.fractionDigitsForCurrency(currency),
                     ),
                     type = legacy.amountMinor.toTransactionType(),
@@ -94,7 +95,7 @@ class LegacyTransformer(
                 toAccountId = pair.incoming.bucketId,
                 amountMinor = Money.convertMinorUnits(
                     abs(pair.outgoing.amountMinor),
-                    2,
+                    LEGACY_SCALE,
                     Money.fractionDigitsForCurrency(currency),
                 ),
                 occurredAt = pair.outgoing.date,
@@ -110,7 +111,7 @@ class LegacyTransformer(
             transactions = transactions,
             recurringRules = rulesByTransactionId.values.toList(),
             transfers = transfers,
-            expectedBalances = expectedBalances(snapshot),
+            expectedBalances = expectedBalances(accounts, transactions, transfers),
             warnings = warnings,
         )
     }
@@ -192,6 +193,7 @@ class LegacyTransformer(
 
     private fun createRecurringRule(
         transaction: LegacyTransaction,
+        currency: String,
         warnings: MutableList<String>,
     ): RecurringRuleEntity? {
         val frequency = when (transaction.intervalUnit) {
@@ -207,6 +209,16 @@ class LegacyTransformer(
             else -> throw IllegalArgumentException(
                 "Unsupported recurrence unit ${transaction.intervalUnit}",
             )
+        }
+        val fractionDigits = Money.fractionDigitsForCurrency(currency)
+        val convertedAmount = Money.convertMinorUnits(
+            abs(transaction.amountMinor),
+            LEGACY_SCALE,
+            fractionDigits,
+        )
+        if (convertedAmount <= 0L) {
+            warnings += "Recurring rule ${transaction.id} was disabled because its amount rounded to zero"
+            return null
         }
         val intervalCount = requireNotNull(transaction.intervalValue)
         val anchor = Instant.ofEpochMilli(transaction.date).atZone(zoneId)
@@ -225,7 +237,7 @@ class LegacyTransformer(
         return RecurringRuleEntity(
             id = idGenerator(transaction.date),
             accountId = transaction.bucketId,
-            amountMinor = abs(transaction.amountMinor),
+            amountMinor = convertedAmount,
             transactionType = transaction.amountMinor.toTransactionType(),
             description = transaction.description?.trim()?.takeIf(String::isNotEmpty),
             frequency = frequency,
@@ -273,14 +285,32 @@ class LegacyTransformer(
         }
     }
 
-    private fun expectedBalances(snapshot: LegacySnapshot): Map<String, Long> {
-        val balances = snapshot.buckets.associate {
-            it.id to it.initialBalanceMinor
+    private fun expectedBalances(
+        accounts: List<AccountEntity>,
+        transactions: List<TransactionEntity>,
+        transfers: List<TransferEntity>,
+    ): Map<String, Long> {
+        val balances = accounts.associate {
+            it.id to it.openingBalanceMinor
         }.toMutableMap()
-        snapshot.transactions.forEach {
-            balances[it.bucketId] = Math.addExact(
-                balances.getValue(it.bucketId),
-                it.amountMinor,
+        transactions.forEach { transaction ->
+            val signedAmount = when (transaction.type) {
+                TransactionType.INCOME -> transaction.amountMinor
+                TransactionType.EXPENSE -> Math.negateExact(transaction.amountMinor)
+            }
+            balances[transaction.accountId] = Math.addExact(
+                balances.getValue(transaction.accountId),
+                signedAmount,
+            )
+        }
+        transfers.forEach { transfer ->
+            balances[transfer.fromAccountId] = Math.subtractExact(
+                balances.getValue(transfer.fromAccountId),
+                transfer.amountMinor,
+            )
+            balances[transfer.toAccountId] = Math.addExact(
+                balances.getValue(transfer.toAccountId),
+                transfer.amountMinor,
             )
         }
         return balances
@@ -301,6 +331,7 @@ class LegacyTransformer(
     )
 
     private companion object {
+        const val LEGACY_SCALE = 2
         const val TRANSFER_WINDOW_MILLIS = 1_000L
         val CURRENCY = Regex("[A-Z]{3}")
     }

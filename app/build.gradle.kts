@@ -84,6 +84,20 @@ android {
     buildFeatures {
         compose = true
     }
+    androidResources {
+        localeFilters += listOf("en", "it", "es")
+    }
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+    dependenciesInfo {
+        includeInApk = false
+    }
+    lint {
+        ignoreTestSources = true
+    }
 }
 
 play {

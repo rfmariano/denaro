@@ -756,7 +756,17 @@ private fun matchAmountOrCurrency(token: String, entry: IndexedActivityItem): In
         return if (entry.currencyLower == token) 130 else 0
     }
 
-    val cleaned = cleanNumericToken(token) ?: return 0
+    val candidates = cleanNumericTokenCandidates(token)
+    if (candidates.isEmpty()) return 0
+    var best = 0
+    for (cleaned in candidates) {
+        val score = scoreCleanedAmount(cleaned, entry)
+        if (score > best) best = score
+    }
+    return best
+}
+
+private fun scoreCleanedAmount(cleaned: String, entry: IndexedActivityItem): Int {
     if (cleaned == entry.plainAmount || cleaned == entry.trimmedAmount) {
         return 155
     }
@@ -775,7 +785,7 @@ private fun matchAmountOrCurrency(token: String, entry: IndexedActivityItem): In
     return 0
 }
 
-private fun cleanNumericToken(token: String): String? {
+private fun cleanNumericTokenCandidates(token: String): List<String> {
     var start = 0
     var end = token.length
     while (start < end && (token[start] == '+' || token[start] == '-' || token[start] in CURRENCY_SYMBOL_PREFIX_SUFFIX)) {
@@ -784,22 +794,69 @@ private fun cleanNumericToken(token: String): String? {
     while (end > start && token[end - 1] in CURRENCY_SYMBOL_PREFIX_SUFFIX) {
         end--
     }
-    if (start >= end) return null
-    val slice = token.substring(start, end).replace(',', '.')
-    var dotCount = 0
+    if (start >= end) return emptyList()
+    val slice = token.substring(start, end)
     var digitCount = 0
+    var dotCount = 0
+    var commaCount = 0
     for (ch in slice) {
         when {
             ch.isDigit() -> digitCount++
-            ch == '.' -> {
-                dotCount++
-                if (dotCount > 1) return null
-            }
-
-            else -> return null
+            ch == '.' -> dotCount++
+            ch == ',' -> commaCount++
+            else -> return emptyList()
         }
     }
-    return if (digitCount > 0) slice else null
+    if (digitCount == 0) return emptyList()
+
+    return when {
+        dotCount > 0 && commaCount > 0 -> {
+            val lastDot = slice.lastIndexOf('.')
+            val lastComma = slice.lastIndexOf(',')
+            val (decimalIndex, thousandSeparator) = if (lastComma > lastDot) {
+                lastComma to '.'
+            } else {
+                lastDot to ','
+            }
+            val integerPart = slice.substring(0, decimalIndex)
+            val fractionPart = slice.substring(decimalIndex + 1)
+            if (!fractionPart.all(Char::isDigit) || !isGroupedThousands(integerPart, thousandSeparator)) {
+                emptyList()
+            } else {
+                listOf("${integerPart.replace(thousandSeparator.toString(), "")}.$fractionPart")
+            }
+        }
+
+        commaCount > 1 -> {
+            if (isGroupedThousands(slice, ',')) listOf(slice.replace(",", "")) else emptyList()
+        }
+
+        dotCount > 1 -> {
+            if (isGroupedThousands(slice, '.')) listOf(slice.replace(".", "")) else emptyList()
+        }
+
+        commaCount == 1 || dotCount == 1 -> {
+            val separator = if (commaCount == 1) ',' else '.'
+            val normalizedDecimal = slice.replace(',', '.')
+            if (isGroupedThousands(slice, separator)) {
+                listOf(slice.replace(separator.toString(), ""), normalizedDecimal)
+            } else {
+                listOf(normalizedDecimal)
+            }
+        }
+
+        else -> listOf(slice)
+    }
+}
+
+private fun isGroupedThousands(text: String, separator: Char): Boolean {
+    val parts = text.split(separator)
+    if (parts.size < 2) return false
+    val first = parts.first()
+    if (first.length !in 1..3 || first.startsWith('0') || !first.all(Char::isDigit)) {
+        return false
+    }
+    return parts.drop(1).all { it.length == 3 && it.all(Char::isDigit) }
 }
 
 private fun matchDate(

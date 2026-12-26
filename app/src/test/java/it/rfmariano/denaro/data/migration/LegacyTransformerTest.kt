@@ -112,6 +112,7 @@ class LegacyTransformerTest {
         assertEquals(0, result.accounts.single().fractionDigits)
         assertEquals(123L, result.accounts.single().openingBalanceMinor)
         assertEquals(1L, result.transactions.single().amountMinor)
+        assertEquals(122L, result.expectedBalances.getValue("yen"))
     }
 
     @Test
@@ -137,6 +138,57 @@ class LegacyTransformerTest {
         assertEquals(3, result.accounts.single().fractionDigits)
         assertEquals(1_000L, result.accounts.single().openingBalanceMinor)
         assertEquals(2_500L, result.transactions.single().amountMinor)
+        assertEquals(-1_500L, result.expectedBalances.getValue("dinar"))
+    }
+
+    @Test
+    fun scalesRecurringRuleAmountsToCurrencyNaturalScale() {
+        val result = transformer.transform(
+            snapshot(
+                buckets = listOf(
+                    bucket("yen", openingBalance = 10_000, currency = "JPY"),
+                    bucket("dinar", openingBalance = 100, currency = "KWD"),
+                ),
+                transactions = listOf(
+                    transaction(
+                        id = "yen-rent",
+                        bucketId = "yen",
+                        amount = -1_550,
+                        date = 1_000,
+                        intervalValue = 1,
+                        intervalUnit = "months",
+                    ),
+                    transaction(
+                        id = "yen-sub-unit",
+                        bucketId = "yen",
+                        amount = -50,
+                        date = 2_000,
+                        intervalValue = 1,
+                        intervalUnit = "months",
+                    ),
+                    transaction(
+                        id = "dinar-rent",
+                        bucketId = "dinar",
+                        amount = -250,
+                        date = 3_000,
+                        intervalValue = 1,
+                        intervalUnit = "months",
+                    ),
+                ),
+            ),
+        )
+
+        val rulesByAccount = result.recurringRules.associateBy { it.accountId }
+        assertEquals(2, rulesByAccount.size)
+        assertEquals(15L, rulesByAccount.getValue("yen").amountMinor)
+        assertEquals(2_500L, rulesByAccount.getValue("dinar").amountMinor)
+        assertNull(result.transactions.single { it.id == "yen-sub-unit" }.recurringRuleId)
+        assertEquals(
+            listOf("Recurring rule yen-sub-unit was disabled because its amount rounded to zero"),
+            result.warnings,
+        )
+        assertEquals(85L, result.expectedBalances.getValue("yen"))
+        assertEquals(-1_500L, result.expectedBalances.getValue("dinar"))
     }
 
     @Test

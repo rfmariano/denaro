@@ -82,6 +82,7 @@ import it.rfmariano.denaro.data.finance.Money
 import it.rfmariano.denaro.data.finance.starterCategoryLanguage
 import it.rfmariano.denaro.data.local.TransactionType
 import it.rfmariano.denaro.ui.theme.tabularNumbers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.random.Random
@@ -101,6 +102,7 @@ fun CategoryManagementScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var deleting by remember { mutableStateOf<CategorySummary?>(null) }
     var deletingInProgress by remember { mutableStateOf(false) }
+    var applyingStarter by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val deleteFailedMessage = stringResource(R.string.category_delete_failed)
@@ -188,9 +190,20 @@ fun CategoryManagementScreen(
                     modifier = Modifier.fillMaxSize(),
                     action = {
                         Button(
+                            enabled = !applyingStarter,
                             onClick = {
+                                if (applyingStarter) return@Button
+                                applyingStarter = true
                                 scope.launch {
-                                    repository.applyStarterCategories(starterLanguage)
+                                    try {
+                                        runCatching {
+                                            repository.applyStarterCategories(starterLanguage)
+                                        }.onFailure { error ->
+                                            if (error is CancellationException) throw error
+                                        }
+                                    } finally {
+                                        applyingStarter = false
+                                    }
                                 }
                             },
                         ) {
@@ -430,6 +443,7 @@ fun CategoryEditorScreen(
     val accounts by repository.observeActiveAccounts().collectAsStateWithLifecycle(emptyList())
     var budgetEdits by rememberSaveable(categoryId) { mutableStateOf(emptyMap<String, String>()) }
     var budgetDialogOpen by rememberSaveable(categoryId) { mutableStateOf(false) }
+    var budgetDialogIsEditing by rememberSaveable(categoryId) { mutableStateOf(false) }
     var budgetDialogCurrency by rememberSaveable(categoryId) { mutableStateOf("") }
     var budgetDialogAmount by rememberSaveable(categoryId) { mutableStateOf("") }
     var budgetDialogError by rememberSaveable(categoryId) { mutableStateOf<String?>(null) }
@@ -664,6 +678,7 @@ fun CategoryEditorScreen(
                                     .fillMaxWidth()
                                     .clip(MaterialTheme.shapes.medium)
                                     .clickable {
+                                        budgetDialogIsEditing = true
                                         budgetDialogCurrency = currency
                                         budgetDialogAmount = amount
                                         budgetDialogError = null
@@ -685,6 +700,7 @@ fun CategoryEditorScreen(
                         }
                         FilledTonalButton(
                             onClick = {
+                                budgetDialogIsEditing = false
                                 budgetDialogCurrency = budgetPreferredCodes
                                     .firstOrNull { it !in usedBudgetCurrencies }
                                     ?: ""
@@ -734,7 +750,7 @@ fun CategoryEditorScreen(
 
     if (budgetDialogOpen) {
         val existingCurrencies = budgetRows.map { it.first }
-        val isEditing = budgetDialogCurrency in existingCurrencies
+        val isEditing = budgetDialogIsEditing
         AlertDialog(
             onDismissRequest = { budgetDialogOpen = false },
             title = {

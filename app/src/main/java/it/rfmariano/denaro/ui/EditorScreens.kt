@@ -73,6 +73,7 @@ import it.rfmariano.denaro.data.local.RecurrenceFrequency
 import it.rfmariano.denaro.data.local.TransactionType
 import it.rfmariano.denaro.quickentry.QuickEntryMatcher
 import it.rfmariano.denaro.ui.theme.denaroColors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -356,7 +357,7 @@ fun ActivityEditorScreen(
     val deletedMessage = stringResource(R.string.activity_deleted)
     val pausedMessage = stringResource(R.string.schedule_paused)
     val resumedMessage = stringResource(R.string.schedule_resumed)
-    val selectedAccount = accounts.firstOrNull { it.id == accountId }
+    val selectedAccount = allAccounts.firstOrNull { it.id == accountId }
 
     LaunchedEffect(createdCategoryId, loaded) {
         if (loaded) createdCategoryId?.let {
@@ -749,20 +750,38 @@ fun ActivityEditorScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    val selectableSourceAccounts = remember(
+                        accounts,
+                        allAccounts,
+                        accountId,
+                        route.id,
+                        route.recurringRuleId,
+                    ) {
+                        val selected = if (route.id != null || route.recurringRuleId != null) {
+                            allAccounts.firstOrNull { it.id == accountId }
+                        } else {
+                            null
+                        }
+                        if (selected != null && accounts.none { it.id == selected.id }) {
+                            accounts + selected
+                        } else {
+                            accounts
+                        }
+                    }
                     AccountSelector(
                         label = if (kind == ActivityKind.TRANSFER) {
                             stringResource(R.string.from_account)
                         } else {
                             stringResource(R.string.account)
                         },
-                        accounts = accounts,
+                        accounts = selectableSourceAccounts,
                         selectedId = accountId,
                         enabled = loaded,
                         onSelected = {
                             amount = Money.rescaleInput(
                                 amount,
-                                accounts.firstOrNull { account -> account.id == accountId }?.fractionDigits,
-                                accounts.firstOrNull { account -> account.id == it }?.fractionDigits,
+                                allAccounts.firstOrNull { account -> account.id == accountId }?.fractionDigits,
+                                allAccounts.firstOrNull { account -> account.id == it }?.fractionDigits,
                             )
                             accountId = it
                             if (kind == ActivityKind.TRANSFER) {
@@ -782,13 +801,39 @@ fun ActivityEditorScreen(
                     if (kind == ActivityKind.TRANSFER) {
                         val sourceCurrency = selectedAccount?.currency
                         val sourceFractionDigits = selectedAccount?.fractionDigits
-                        AccountSelector(
-                            label = stringResource(R.string.to_account),
-                            accounts = accounts.filter {
+                        val selectableDestinationAccounts = remember(
+                            accounts,
+                            allAccounts,
+                            accountId,
+                            destinationId,
+                            sourceCurrency,
+                            sourceFractionDigits,
+                            route.id,
+                        ) {
+                            val activeMatching = accounts.filter {
                                 it.id != accountId &&
                                         it.currency == sourceCurrency &&
                                         it.fractionDigits == sourceFractionDigits
-                            },
+                            }
+                            val selected = if (route.id != null) {
+                                allAccounts.firstOrNull {
+                                    it.id == destinationId &&
+                                            it.id != accountId &&
+                                            it.currency == sourceCurrency &&
+                                            it.fractionDigits == sourceFractionDigits
+                                }
+                            } else {
+                                null
+                            }
+                            if (selected != null && activeMatching.none { it.id == selected.id }) {
+                                activeMatching + selected
+                            } else {
+                                activeMatching
+                            }
+                        }
+                        AccountSelector(
+                            label = stringResource(R.string.to_account),
+                            accounts = selectableDestinationAccounts,
                             selectedId = destinationId,
                             enabled = loaded,
                             onSelected = {
@@ -914,18 +959,30 @@ fun ActivityEditorScreen(
             }
             if (route.recurringRuleId != null) {
                 FilledTonalButton(
+                    enabled = loaded && !isSaving,
                     onClick = {
+                        if (isSaving) return@FilledTonalButton
+                        isSaving = true
+                        error = null
+                        val wasActive = ruleActive
                         scope.launch {
-                            runCatching {
-                                if (ruleActive) {
-                                    repository.pauseRecurringRule(route.recurringRuleId)
-                                } else {
-                                    repository.resumeRecurringRule(route.recurringRuleId)
+                            try {
+                                runCatching {
+                                    if (wasActive) {
+                                        repository.pauseRecurringRule(route.recurringRuleId)
+                                    } else {
+                                        repository.resumeRecurringRule(route.recurringRuleId)
+                                    }
+                                }.onSuccess {
+                                    ruleActive = !wasActive
+                                    onMessage(if (!wasActive) resumedMessage else pausedMessage)
+                                }.onFailure {
+                                    if (it is CancellationException) throw it
+                                    error = it.message
                                 }
-                            }.onSuccess {
-                                ruleActive = !ruleActive
-                                onMessage(if (ruleActive) resumedMessage else pausedMessage)
-                            }.onFailure { error = it.message }
+                            } finally {
+                                isSaving = false
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -936,6 +993,7 @@ fun ActivityEditorScreen(
                 }
                 OutlinedButton(
                     onClick = { confirmDelete = true },
+                    enabled = !isSaving,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
@@ -947,6 +1005,7 @@ fun ActivityEditorScreen(
             } else if (route.id != null) {
                 OutlinedButton(
                     onClick = { confirmDelete = true },
+                    enabled = !isSaving,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
@@ -993,7 +1052,7 @@ fun ActivityEditorScreen(
 
     if (confirmDelete && (route.id != null || route.recurringRuleId != null)) {
         AlertDialog(
-            onDismissRequest = { confirmDelete = false },
+            onDismissRequest = { if (!isSaving) confirmDelete = false },
             title = {
                 Text(
                     stringResource(
@@ -1018,7 +1077,11 @@ fun ActivityEditorScreen(
             },
             confirmButton = {
                 TextButton(
+                    enabled = !isSaving,
                     onClick = {
+                        if (isSaving) return@TextButton
+                        isSaving = true
+                        error = null
                         confirmDelete = false
                         scope.launch {
                             runCatching {
@@ -1032,7 +1095,10 @@ fun ActivityEditorScreen(
                             }.onSuccess {
                                 onMessage(deletedMessage)
                                 onFinished()
-                            }.onFailure { error = it.message }
+                            }.onFailure {
+                                error = it.message
+                                isSaving = false
+                            }
                         }
                     },
                     colors = ButtonDefaults.textButtonColors(
@@ -1043,7 +1109,10 @@ fun ActivityEditorScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
+                TextButton(
+                    enabled = !isSaving,
+                    onClick = { confirmDelete = false },
+                ) {
                     Text(stringResource(R.string.cancel))
                 }
             },

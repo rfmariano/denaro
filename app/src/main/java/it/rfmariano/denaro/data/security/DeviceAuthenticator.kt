@@ -1,5 +1,6 @@
 package it.rfmariano.denaro.data.security
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -88,14 +89,25 @@ class AndroidDeviceAuthenticator(
     }
 
     override fun openSecuritySettings() {
-        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Intent(Settings.ACTION_BIOMETRIC_ENROLL).apply {
-                putExtra(Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, AUTHENTICATORS)
+        val intents = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                add(
+                    Intent(Settings.ACTION_BIOMETRIC_ENROLL).apply {
+                        putExtra(Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, AUTHENTICATORS)
+                    },
+                )
             }
-        } else {
-            Intent(Settings.ACTION_SECURITY_SETTINGS)
+            add(Intent(Settings.ACTION_SECURITY_SETTINGS))
+            add(Intent(Settings.ACTION_SETTINGS))
         }
-        activity.startActivity(intent)
+        for (intent in intents) {
+            try {
+                activity.startActivity(intent)
+                return
+            } catch (_: ActivityNotFoundException) {
+                // Fall back to the next settings screen.
+            }
+        }
     }
 
     private companion object {

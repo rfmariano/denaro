@@ -218,6 +218,36 @@ class TransactionFuzzyFinderTest {
     }
 
     @Test
+    fun matchesThousandsFormattedAmounts() {
+        val items = listOf(
+            item(id = "grouped-decimal", description = "Laptop", amountMinor = 1_234_50L, currency = "EUR"),
+            item(id = "grouped-whole", description = "Rent", amountMinor = 1_234_00L, currency = "EUR"),
+            item(id = "other", description = "Coffee", amountMinor = 3_50L, currency = "EUR"),
+        )
+
+        assertEquals(
+            listOf("grouped-decimal"),
+            fuzzySearchTransactions(items, "1,234.50").map { it.item.id },
+        )
+        assertEquals(
+            listOf("grouped-decimal"),
+            fuzzySearchTransactions(items, "1.234,50").map { it.item.id },
+        )
+        assertEquals(
+            listOf("grouped-decimal"),
+            fuzzySearchTransactions(items, "€1.234,50").map { it.item.id },
+        )
+        assertEquals(
+            setOf("grouped-whole", "grouped-decimal"),
+            fuzzySearchTransactions(items, "1,234").map { it.item.id }.toSet(),
+        )
+        assertEquals(
+            setOf("grouped-whole", "grouped-decimal"),
+            fuzzySearchTransactions(items, "1.234").map { it.item.id }.toSet(),
+        )
+    }
+
+    @Test
     fun matchesIsoDatesAndLocalizedMonthNamesWithoutNoise() {
         val items = listOf(
             item(id = "mar", description = "Train", localDate = "2026-03-14", occurredAt = 200),

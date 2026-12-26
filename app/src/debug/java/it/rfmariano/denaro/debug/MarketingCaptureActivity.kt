@@ -1,6 +1,5 @@
 package it.rfmariano.denaro.debug
 
-import android.content.Context
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -16,10 +15,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.core.view.WindowCompat
@@ -54,30 +56,26 @@ import java.time.LocalDate
 import java.util.Locale
 
 class MarketingCaptureActivity : ComponentActivity() {
-    override fun attachBaseContext(newBase: Context) {
-        val locale = resolveCaptureLocale(intent?.getStringExtra(EXTRA_LOCALE))
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val localeTag = intent?.getStringExtra(EXTRA_LOCALE) ?: "en"
+        val locale = resolveCaptureLocale(localeTag)
         Locale.setDefault(locale)
-        val localized = newBase.createConfigurationContext(
-            Configuration(newBase.resources.configuration).apply {
+        super.onCreate(savedInstanceState)
+
+        val localizedContext = createConfigurationContext(
+            Configuration(resources.configuration).apply {
                 setLocale(locale)
             },
         )
-        super.attachBaseContext(localized)
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        val localeTag = intent.getStringExtra(EXTRA_LOCALE) ?: "en"
-        Locale.setDefault(resolveCaptureLocale(localeTag))
-        super.onCreate(savedInstanceState)
 
         WindowCompat.getInsetsController(window, window.decorView).hide(
             WindowInsetsCompat.Type.systemBars(),
         )
-        val scenario = CaptureScenario.from(intent.getStringExtra(EXTRA_SCENARIO))
-        val themeExtra = intent.getStringExtra(EXTRA_THEME)
+        val scenario = CaptureScenario.from(intent?.getStringExtra(EXTRA_SCENARIO))
+        val themeExtra = intent?.getStringExtra(EXTRA_THEME)
         val darkTheme = themeExtra == "dark" || themeExtra == "amoled"
         val amoledBlack = themeExtra == "amoled"
-        val referenceDate = intent.getStringExtra(EXTRA_REFERENCE_DATE)
+        val referenceDate = intent?.getStringExtra(EXTRA_REFERENCE_DATE)
             ?.let(LocalDate::parse)
             ?: LocalDate.now()
         val provider = (application as DenaroApplication).financeSessionProvider
@@ -86,12 +84,18 @@ class MarketingCaptureActivity : ComponentActivity() {
         lifecycleScope.launch {
             val session = provider.prepareCapture(localeTag, referenceDate)
             setContent {
-                DenaroTheme(darkTheme = darkTheme, amoledBlack = amoledBlack) {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background,
-                    ) {
-                        CaptureContent(session, scenario)
+                CompositionLocalProvider(
+                    LocalContext provides localizedContext,
+                    LocalConfiguration provides localizedContext.resources.configuration,
+                    LocalResources provides localizedContext.resources,
+                ) {
+                    DenaroTheme(darkTheme = darkTheme, amoledBlack = amoledBlack) {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.background,
+                        ) {
+                            CaptureContent(session, scenario)
+                        }
                     }
                 }
             }
