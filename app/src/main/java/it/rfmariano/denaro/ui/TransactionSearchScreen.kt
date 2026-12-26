@@ -12,12 +12,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -53,6 +59,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -179,19 +187,31 @@ fun TransactionSearchScreen(
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
+    val compactHeight = isCompactHeight()
+    var didInitialFocus by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(requestInitialFocus) {
-        if (requestInitialFocus) {
-            focusRequester.requestFocus()
+    LaunchedEffect(requestInitialFocus, compactHeight) {
+        if (requestInitialFocus && !didInitialFocus) {
+            didInitialFocus = true
+            if (!compactHeight) {
+                focusRequester.requestFocus()
+            }
             onInitialFocusRequested()
         }
     }
 
-    LaunchedEffect(query, selectedKind) {
-        if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
-            listState.scrollToItem(0)
+    val scrollKey = "$query|${selectedKind?.name}"
+    var previousScrollKey by rememberSaveable { mutableStateOf(scrollKey) }
+    LaunchedEffect(scrollKey) {
+        if (scrollKey != previousScrollKey) {
+            previousScrollKey = scrollKey
+            if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                listState.scrollToItem(0)
+            }
         }
     }
+
+    val placeholder = stringResource(R.string.search_transactions_placeholder)
 
     Scaffold(
         topBar = {
@@ -202,7 +222,11 @@ fun TransactionSearchScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding(),
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                            ),
+                        ),
                 ) {
                     Surface(
                         shape = CircleShape,
@@ -211,11 +235,11 @@ fun TransactionSearchScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .height(56.dp),
+                            .heightIn(min = 56.dp),
                     ) {
                         Row(
                             modifier = Modifier
-                                .fillMaxSize()
+                                .fillMaxWidth()
                                 .padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -228,9 +252,7 @@ fun TransactionSearchScreen(
                             ) {
                                 if (query.isEmpty()) {
                                     Text(
-                                        text = stringResource(
-                                            R.string.search_transactions_placeholder,
-                                        ),
+                                        text = placeholder,
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -252,6 +274,7 @@ fun TransactionSearchScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .focusRequester(focusRequester)
+                                        .semantics { contentDescription = placeholder }
                                         .testTag("transaction_search_input"),
                                 )
                             }
@@ -318,6 +341,7 @@ fun TransactionSearchScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
                 .imePadding(),
         ) {
             when {

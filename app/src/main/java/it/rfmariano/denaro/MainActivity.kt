@@ -1,18 +1,25 @@
 package it.rfmariano.denaro
 
+import android.graphics.Color as AndroidColor
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.ReportDrawn
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -120,12 +128,24 @@ class MainActivity : AppCompatActivity() {
                     null, is MigrationResult.Failure -> Unit
                 }
             }
+            val useDarkTheme = when (preferences.themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            LaunchedEffect(useDarkTheme) {
+                val barStyle = if (useDarkTheme) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(
+                    statusBarStyle = barStyle,
+                    navigationBarStyle = barStyle,
+                )
+            }
             DenaroTheme(
-                darkTheme = when (preferences.themeMode) {
-                    ThemeMode.SYSTEM -> null
-                    ThemeMode.LIGHT -> false
-                    ThemeMode.DARK -> true
-                },
+                darkTheme = useDarkTheme,
                 dynamicColor = preferences.dynamicColor,
                 amoledBlack = preferences.amoledBlack,
             ) {
@@ -282,33 +302,42 @@ private fun MigrationFailure(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        DenaroIconBadge(
-            icon = R.drawable.ms_shield,
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-            size = 76.dp,
-            iconSize = 36.dp,
-        )
-        Text(
-            text = stringResource(R.string.migration_failed),
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(top = 20.dp),
-        )
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 10.dp),
-        )
-        Button(
-            onClick = onRetry,
-            modifier = Modifier.padding(top = 24.dp),
+        Column(
+            modifier = Modifier.widthIn(max = 480.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(stringResource(R.string.retry))
+            DenaroIconBadge(
+                icon = R.drawable.ms_shield,
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                size = 76.dp,
+                iconSize = 36.dp,
+            )
+            Text(
+                text = stringResource(R.string.migration_failed),
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 20.dp),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+            Button(
+                onClick = onRetry,
+                modifier = Modifier.padding(top = 24.dp),
+            ) {
+                Text(stringResource(R.string.retry))
+            }
         }
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,12 +22,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -115,7 +118,13 @@ fun HomeRouteContent(
     listState: LazyListState = rememberLazyListState(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val compactHeight = isCompactHeight()
+    val wideLandscape = isWideLandscape()
+    val scrollBehavior = if (compactHeight) {
+        TopAppBarDefaults.enterAlwaysScrollBehavior()
+    } else {
+        TopAppBarDefaults.pinnedScrollBehavior()
+    }
     ReportDrawnWhen { isHomeFullyDrawn(state) }
     LaunchedEffect(state.accounts, state.selectedCurrency) {
         if (state.accounts.isNotEmpty() && state.accounts.none { it.currency == state.selectedCurrency }) {
@@ -131,6 +140,8 @@ fun HomeRouteContent(
                     Text(
                         text = stringResource(R.string.app_name),
                         style = MaterialTheme.typography.headlineSmallEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 colors = denaroTopAppBarColors(),
@@ -191,58 +202,132 @@ fun HomeRouteContent(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp),
                     ) {
-                        item {
-                            BalanceBand(
-                                state.totalsByCurrency.filterKeys { it == state.selectedCurrency },
-                                state.savingsTotalsByCurrency.filterKeys {
-                                    it == state.selectedCurrency
-                                },
-                                state.accounts,
-                                amountVisibility.balancesVisible,
-                            )
-                        }
-                        item {
-                            DashboardControls(
-                                state = state,
-                                onCurrency = {
-                                    viewModel.selectedCurrency.value = it
-                                    viewModel.selectedAccountId.value = null
-                                },
-                                onAccount = { viewModel.selectedAccountId.value = it },
-                                onPreviousMonth = viewModel::previousMonth,
-                                onNextMonth = viewModel::nextMonth,
-                            )
+                        if (wideLandscape) {
+                            item {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    BalanceBand(
+                                        totals = state.totalsByCurrency.filterKeys { it == state.selectedCurrency },
+                                        savingsTotals = state.savingsTotalsByCurrency.filterKeys {
+                                            it == state.selectedCurrency
+                                        },
+                                        accounts = state.accounts,
+                                        amountsVisible = amountVisibility.balancesVisible,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    DashboardControls(
+                                        state = state,
+                                        onCurrency = {
+                                            viewModel.selectedCurrency.value = it
+                                            viewModel.selectedAccountId.value = null
+                                        },
+                                        onAccount = { viewModel.selectedAccountId.value = it },
+                                        onPreviousMonth = viewModel::previousMonth,
+                                        onNextMonth = viewModel::nextMonth,
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(0.dp),
+                                    )
+                                }
+                            }
+                        } else {
+                            item {
+                                BalanceBand(
+                                    totals = state.totalsByCurrency.filterKeys { it == state.selectedCurrency },
+                                    savingsTotals = state.savingsTotalsByCurrency.filterKeys {
+                                        it == state.selectedCurrency
+                                    },
+                                    accounts = state.accounts,
+                                    amountsVisible = amountVisibility.balancesVisible,
+                                )
+                            }
+                            item {
+                                DashboardControls(
+                                    state = state,
+                                    onCurrency = {
+                                        viewModel.selectedCurrency.value = it
+                                        viewModel.selectedAccountId.value = null
+                                    },
+                                    onAccount = { viewModel.selectedAccountId.value = it },
+                                    onPreviousMonth = viewModel::previousMonth,
+                                    onNextMonth = viewModel::nextMonth,
+                                )
+                            }
                         }
                         if (state.isDashboardLoading) {
                             item { DashboardLoadingSkeleton() }
                         } else {
                             state.dashboard?.let { dashboard ->
-                                item {
-                                    DashboardSummary(
-                                        dashboard,
-                                        amountVisibility.allAmountsVisible,
-                                    )
-                                }
-                                if (state.budgets.any {
-                                        it.budget.currency == dashboard.filter.currency
-                                    }
-                                ) {
+                                if (wideLandscape && dashboard.months.isNotEmpty()) {
                                     item {
-                                        BudgetHomeSection(
-                                            budgets = state.budgets,
-                                            currency = dashboard.filter.currency,
-                                            amountsVisible = amountVisibility.allAmountsVisible,
-                                            onBudgetClick = onBudgetClick,
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalAlignment = Alignment.Top,
+                                        ) {
+                                            DashboardSummary(
+                                                snapshot = dashboard,
+                                                amountsVisible = amountVisibility.allAmountsVisible,
+                                                modifier = Modifier.weight(1f),
+                                                contentPadding = PaddingValues(0.dp),
+                                                stackCards = true,
+                                            )
+                                            MonthlyCashFlowChart(
+                                                months = dashboard.months,
+                                                currency = dashboard.filter.currency,
+                                                fractionDigits = dashboard.fractionDigits,
+                                                amountsVisible = amountVisibility.allAmountsVisible,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
+                                    if (state.budgets.any {
+                                            it.budget.currency == dashboard.filter.currency
+                                        }
+                                    ) {
+                                        item {
+                                            BudgetHomeSection(
+                                                budgets = state.budgets,
+                                                currency = dashboard.filter.currency,
+                                                amountsVisible = amountVisibility.allAmountsVisible,
+                                                onBudgetClick = onBudgetClick,
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    item {
+                                        DashboardSummary(
+                                            dashboard,
+                                            amountVisibility.allAmountsVisible,
                                         )
                                     }
-                                }
-                                item {
-                                    MonthlyCashFlowChart(
-                                        dashboard.months,
-                                        dashboard.filter.currency,
-                                        dashboard.fractionDigits,
-                                        amountVisibility.allAmountsVisible,
-                                    )
+                                    if (state.budgets.any {
+                                            it.budget.currency == dashboard.filter.currency
+                                        }
+                                    ) {
+                                        item {
+                                            BudgetHomeSection(
+                                                budgets = state.budgets,
+                                                currency = dashboard.filter.currency,
+                                                amountsVisible = amountVisibility.allAmountsVisible,
+                                                onBudgetClick = onBudgetClick,
+                                            )
+                                        }
+                                    }
+                                    item {
+                                        MonthlyCashFlowChart(
+                                            dashboard.months,
+                                            dashboard.filter.currency,
+                                            dashboard.fractionDigits,
+                                            amountVisibility.allAmountsVisible,
+                                        )
+                                    }
                                 }
                                 item {
                                     CategoryBreakdown(
@@ -301,10 +386,11 @@ private fun BalanceBand(
     savingsTotals: Map<String, Long>,
     accounts: List<AccountSummary>,
     amountsVisible: Boolean,
+    modifier: Modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
 ) {
     val hiddenAmount = stringResource(R.string.amount_hidden)
     DenaroSectionCard(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier,
         containerColor = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         contentPadding = PaddingValues(22.dp),
@@ -491,6 +577,8 @@ fun AccountsRouteContent(
                     Text(
                         text = stringResource(R.string.accounts),
                         style = MaterialTheme.typography.headlineSmallEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 colors = denaroTopAppBarColors(),
@@ -586,7 +674,12 @@ fun AccountDetailRouteContent(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val account = state.account
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val compactHeight = isCompactHeight()
+    val scrollBehavior = if (compactHeight) {
+        TopAppBarDefaults.enterAlwaysScrollBehavior()
+    } else {
+        TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    }
     var showSetBalance by rememberSaveable { mutableStateOf(false) }
     var isSavingBalance by remember { mutableStateOf(false) }
     var balanceError by remember { mutableStateOf<String?>(null) }
@@ -605,71 +698,89 @@ fun AccountDetailRouteContent(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            MediumFlexibleTopAppBar(
-                title = { Text(account?.name.orEmpty()) },
-                navigationIcon = { BackButton(onBack) },
-                colors = denaroTopAppBarColors(),
-                scrollBehavior = scrollBehavior,
-                actions = {
-                    account?.let {
-                        TooltipBox(
-                            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
-                                TooltipAnchorPosition.Above,
-                            ),
-                            tooltip = {
-                                PlainTooltip { Text(stringResource(R.string.edit)) }
-                            },
-                            state = rememberTooltipState(),
-                        ) {
-                            IconButton(onClick = { onEdit(it.id) }) {
-                                Icon(
-                                    painterResource(R.drawable.ms_edit),
-                                    contentDescription = stringResource(R.string.edit),
-                                )
-                            }
-                        }
-                        TooltipBox(
-                            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
-                                TooltipAnchorPosition.Above,
-                            ),
-                            tooltip = {
-                                PlainTooltip { Text(stringResource(R.string.archive)) }
-                            },
-                            state = rememberTooltipState(),
-                        ) {
-                            IconButton(
-                                onClick = { showArchive = true },
-                                modifier = Modifier.testTag("archive_account_action"),
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.ms_archive),
-                                    contentDescription = stringResource(R.string.archive),
-                                )
-                            }
-                        }
-                        TooltipBox(
-                            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
-                                TooltipAnchorPosition.Above,
-                            ),
-                            tooltip = {
-                                PlainTooltip { Text(stringResource(R.string.delete)) }
-                            },
-                            state = rememberTooltipState(),
-                        ) {
-                            IconButton(
-                                onClick = { showDelete = true },
-                                modifier = Modifier.testTag("delete_account_action"),
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.ms_delete),
-                                    contentDescription = stringResource(R.string.delete),
-                                    tint = MaterialTheme.colorScheme.error,
-                                )
-                            }
+            val topBarTitle: @Composable () -> Unit = {
+                Text(
+                    text = account?.name.orEmpty(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            val topBarActions: @Composable RowScope.() -> Unit = {
+                account?.let {
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+                            TooltipAnchorPosition.Below,
+                        ),
+                        tooltip = {
+                            PlainTooltip { Text(stringResource(R.string.edit)) }
+                        },
+                        state = rememberTooltipState(),
+                    ) {
+                        IconButton(onClick = { onEdit(it.id) }) {
+                            Icon(
+                                painterResource(R.drawable.ms_edit),
+                                contentDescription = stringResource(R.string.edit),
+                            )
                         }
                     }
-                },
-            )
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+                            TooltipAnchorPosition.Below,
+                        ),
+                        tooltip = {
+                            PlainTooltip { Text(stringResource(R.string.archive)) }
+                        },
+                        state = rememberTooltipState(),
+                    ) {
+                        IconButton(
+                            onClick = { showArchive = true },
+                            modifier = Modifier.testTag("archive_account_action"),
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ms_archive),
+                                contentDescription = stringResource(R.string.archive),
+                            )
+                        }
+                    }
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+                            TooltipAnchorPosition.Below,
+                        ),
+                        tooltip = {
+                            PlainTooltip { Text(stringResource(R.string.delete)) }
+                        },
+                        state = rememberTooltipState(),
+                    ) {
+                        IconButton(
+                            onClick = { showDelete = true },
+                            modifier = Modifier.testTag("delete_account_action"),
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ms_delete),
+                                contentDescription = stringResource(R.string.delete),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            }
+            if (compactHeight) {
+                TopAppBar(
+                    title = topBarTitle,
+                    navigationIcon = { BackButton(onBack) },
+                    colors = denaroTopAppBarColors(),
+                    scrollBehavior = scrollBehavior,
+                    actions = topBarActions,
+                )
+            } else {
+                MediumFlexibleTopAppBar(
+                    title = topBarTitle,
+                    navigationIcon = { BackButton(onBack) },
+                    colors = denaroTopAppBarColors(),
+                    scrollBehavior = scrollBehavior,
+                    actions = topBarActions,
+                )
+            }
         },
     ) { padding ->
         if (state.isLoading) {
@@ -907,7 +1018,7 @@ fun AccountDetailRouteContent(
             },
             title = { Text(stringResource(R.string.archive_account)) },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(stringResource(R.string.archive_account_message))
                     archiveError?.let {
                         Text(it, color = MaterialTheme.colorScheme.error)
@@ -957,7 +1068,7 @@ fun AccountDetailRouteContent(
             },
             title = { Text(stringResource(R.string.delete_account)) },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(stringResource(R.string.delete_account_message))
                     deleteError?.let {
                         Text(it, color = MaterialTheme.colorScheme.error)
@@ -1028,7 +1139,10 @@ private fun SetBalanceDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.set_balance)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Text(stringResource(R.string.set_balance_description))
                 OutlinedTextField(
                     shape = MaterialTheme.shapes.large,
@@ -1143,7 +1257,13 @@ fun BalanceAdjustmentDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.balance_adjustment)) },
+                title = {
+                    Text(
+                        text = stringResource(R.string.balance_adjustment),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 navigationIcon = { BackButton(onBack) },
                 colors = denaroTopAppBarColors(),
             )
@@ -1166,7 +1286,11 @@ fun BalanceAdjustmentDetailScreen(
                 if (!isDeleting) confirmDelete = false
             },
             title = { Text(stringResource(R.string.delete_balance_adjustment)) },
-            text = { Text(stringResource(R.string.delete_balance_adjustment_message)) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.delete_balance_adjustment_message))
+                }
+            },
             confirmButton = {
                 TextButton(
                     enabled = !isDeleting,
@@ -1211,60 +1335,66 @@ private fun BalanceAdjustmentDetails(
         MaterialTheme.colorScheme.error
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        DenaroSectionCard(contentPadding = PaddingValues(22.dp)) {
-            Text(
-                text = adjustment.accountName,
-                style = MaterialTheme.typography.titleLargeEmphasized,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = adjustment.occurredAt.formattedDate(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = stringResource(R.string.difference),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = formatAmount(adjustment.deltaMinor, amountVisibility.allAmountsVisible),
-                style = MaterialTheme.typography.headlineLargeEmphasized.tabularNumbers(),
-                color = deltaColor,
-            )
-            Spacer(Modifier.height(16.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = "${stringResource(R.string.previous_balance)}: ${
-                    formatAmount(adjustment.balanceBeforeMinor, amountVisibility.balancesVisible)
-                }",
-                style = MaterialTheme.typography.bodyLarge.tabularNumbers(),
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "${stringResource(R.string.new_balance)}: ${
-                    formatAmount(adjustment.balanceAfterMinor, amountVisibility.balancesVisible)
-                }",
-                style = MaterialTheme.typography.bodyLarge.tabularNumbers(),
-            )
-        }
-        OutlinedButton(
-            onClick = onDelete,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = MaterialTheme.colorScheme.error,
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+        Column(
+            modifier = Modifier.denaroReadableWidth(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(stringResource(R.string.delete))
+            DenaroSectionCard(contentPadding = PaddingValues(22.dp)) {
+                Text(
+                    text = adjustment.accountName,
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = adjustment.occurredAt.formattedDate(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.difference),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = formatAmount(adjustment.deltaMinor, amountVisibility.allAmountsVisible),
+                    style = MaterialTheme.typography.headlineLargeEmphasized.tabularNumbers(),
+                    color = deltaColor,
+                )
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "${stringResource(R.string.previous_balance)}: ${
+                        formatAmount(adjustment.balanceBeforeMinor, amountVisibility.balancesVisible)
+                    }",
+                    style = MaterialTheme.typography.bodyLarge.tabularNumbers(),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "${stringResource(R.string.new_balance)}: ${
+                        formatAmount(adjustment.balanceAfterMinor, amountVisibility.balancesVisible)
+                    }",
+                    style = MaterialTheme.typography.bodyLarge.tabularNumbers(),
+                )
+            }
+            OutlinedButton(
+                onClick = onDelete,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+            ) {
+                Text(stringResource(R.string.delete))
+            }
         }
     }
 }
@@ -1277,16 +1407,37 @@ fun ArchivedAccountsRouteContent(
     onBack: () -> Unit,
     onRestore: (String) -> Unit,
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val compactHeight = isCompactHeight()
+    val scrollBehavior = if (compactHeight) {
+        TopAppBarDefaults.enterAlwaysScrollBehavior()
+    } else {
+        TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    }
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            MediumFlexibleTopAppBar(
-                title = { Text(stringResource(R.string.archived_accounts)) },
-                navigationIcon = { BackButton(onBack) },
-                colors = denaroTopAppBarColors(),
-                scrollBehavior = scrollBehavior,
-            )
+            val topBarTitle: @Composable () -> Unit = {
+                Text(
+                    text = stringResource(R.string.archived_accounts),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (compactHeight) {
+                TopAppBar(
+                    title = topBarTitle,
+                    navigationIcon = { BackButton(onBack) },
+                    colors = denaroTopAppBarColors(),
+                    scrollBehavior = scrollBehavior,
+                )
+            } else {
+                MediumFlexibleTopAppBar(
+                    title = topBarTitle,
+                    navigationIcon = { BackButton(onBack) },
+                    colors = denaroTopAppBarColors(),
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         },
     ) { padding ->
         if (isLoading) {
@@ -1341,7 +1492,11 @@ fun ActivityRouteContent(
     defaultHideMode: DefaultHideMode = DefaultHideMode.BALANCES_ONLY,
     onSearch: () -> Unit = {},
 ) {
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = if (isCompactHeight()) {
+        TopAppBarDefaults.enterAlwaysScrollBehavior()
+    } else {
+        TopAppBarDefaults.pinnedScrollBehavior()
+    }
     val selectedKind by viewModel.selectedKind.collectAsStateWithLifecycle()
     val selectedAccountId by viewModel.selectedAccountId.collectAsStateWithLifecycle()
     val selectedCategoryId by viewModel.selectedCategoryId.collectAsStateWithLifecycle()
@@ -1360,6 +1515,8 @@ fun ActivityRouteContent(
                     Text(
                         text = stringResource(R.string.activity),
                         style = MaterialTheme.typography.headlineSmallEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 colors = denaroTopAppBarColors(),
@@ -1400,118 +1557,125 @@ fun ActivityRouteContent(
             }
         },
     ) { padding ->
-        Column(
+        ActivityList(
+            activity = activity,
+            amountsVisible = amountVisibility.allAmountsVisible,
+            perspectiveAccountId = selectedAccountId,
+            onActivityClick = onActivityClick,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(
-                    selected = selectedKind == null,
-                    onClick = {
-                        viewModel.selectedKind.value = null
-                        viewModel.selectedCategoryId.value = null
-                    },
-                    label = { Text(stringResource(R.string.all)) },
-                )
-                ActivityKind.entries.filterNot { it == ActivityKind.DEBT }.forEach { kind ->
-                    FilterChip(
-                        selected = selectedKind == kind,
-                        onClick = {
-                            val next = if (selectedKind == kind) null else kind
-                            viewModel.selectedKind.value = next
-                            if (next == null || next == ActivityKind.TRANSFER) {
+            headerContent = {
+                item(key = "activity_kind_chips") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilterChip(
+                            selected = selectedKind == null,
+                            onClick = {
+                                viewModel.selectedKind.value = null
                                 viewModel.selectedCategoryId.value = null
-                            } else if (categories.find { it.id == selectedCategoryId }?.type?.name != next.name) {
-                                viewModel.selectedCategoryId.value = null
-                            }
-                        },
-                        label = {
-                            Text(
-                                stringResource(
-                                    when (kind) {
-                                        ActivityKind.INCOME -> R.string.income
-                                        ActivityKind.EXPENSE -> R.string.expense
-                                        ActivityKind.TRANSFER -> R.string.transfer
-                                        ActivityKind.ADJUSTMENT -> R.string.balance_adjustments
-                                        ActivityKind.DEBT -> R.string.debts_and_credits
-                                    },
-                                ),
-                            )
-                        },
-                    )
-                }
-            }
-            if (selectedKind == ActivityKind.INCOME || selectedKind == ActivityKind.EXPENSE) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        CategorySelector(
-                            categories = categories.filter { it.type.name == selectedKind?.name },
-                            selectedId = selectedCategoryId,
-                            onSelected = { viewModel.selectedCategoryId.value = it },
+                            },
+                            label = { Text(stringResource(R.string.all)) },
                         )
+                        ActivityKind.entries.filterNot { it == ActivityKind.DEBT }.forEach { kind ->
+                            FilterChip(
+                                selected = selectedKind == kind,
+                                onClick = {
+                                    val next = if (selectedKind == kind) null else kind
+                                    viewModel.selectedKind.value = next
+                                    if (next == null || next == ActivityKind.TRANSFER) {
+                                        viewModel.selectedCategoryId.value = null
+                                    } else if (categories.find { it.id == selectedCategoryId }?.type?.name != next.name) {
+                                        viewModel.selectedCategoryId.value = null
+                                    }
+                                },
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            when (kind) {
+                                                ActivityKind.INCOME -> R.string.income
+                                                ActivityKind.EXPENSE -> R.string.expense
+                                                ActivityKind.TRANSFER -> R.string.transfer
+                                                ActivityKind.ADJUSTMENT -> R.string.balance_adjustments
+                                                ActivityKind.DEBT -> R.string.debts_and_credits
+                                            },
+                                        ),
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
-            }
-            if (selectedCurrency != null || fromDate != null || toDate != null || selectedCategoryId != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        listOfNotNull(
-                            selectedCurrency,
-                            fromDate?.let { "$it – ${toDate.orEmpty()}" },
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = viewModel::clearExtendedFilters) {
-                        Text(stringResource(R.string.clear_filter))
+                if (selectedKind == ActivityKind.INCOME || selectedKind == ActivityKind.EXPENSE) {
+                    item(key = "activity_category_filter") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                CategorySelector(
+                                    categories = categories.filter { it.type.name == selectedKind?.name },
+                                    selectedId = selectedCategoryId,
+                                    onSelected = { viewModel.selectedCategoryId.value = it },
+                                )
+                            }
+                        }
                     }
                 }
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    AccountSelector(
-                        label = stringResource(R.string.filter_account),
-                        accounts = accounts,
-                        selectedId = selectedAccountId.orEmpty(),
-                        onSelected = { viewModel.selectedAccountId.value = it },
-                    )
-                }
-                if (selectedAccountId != null) {
-                    TextButton(onClick = { viewModel.selectedAccountId.value = null }) {
-                        Text(stringResource(R.string.clear_filter))
+                if (selectedCurrency != null || fromDate != null || toDate != null || selectedCategoryId != null) {
+                    item(key = "activity_extended_filters") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                listOfNotNull(
+                                    selectedCurrency,
+                                    fromDate?.let { "$it – ${toDate.orEmpty()}" },
+                                ).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = viewModel::clearExtendedFilters) {
+                                Text(stringResource(R.string.clear_filter))
+                            }
+                        }
                     }
                 }
-            }
-            ActivityList(
-                activity = activity,
-                amountsVisible = amountVisibility.allAmountsVisible,
-                perspectiveAccountId = selectedAccountId,
-                onActivityClick = onActivityClick,
-            )
-        }
+                item(key = "activity_account_filter") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            AccountSelector(
+                                label = stringResource(R.string.filter_account),
+                                accounts = accounts,
+                                selectedId = selectedAccountId.orEmpty(),
+                                onSelected = { viewModel.selectedAccountId.value = it },
+                            )
+                        }
+                        if (selectedAccountId != null) {
+                            TextButton(onClick = { viewModel.selectedAccountId.value = null }) {
+                                Text(stringResource(R.string.clear_filter))
+                            }
+                        }
+                    }
+                }
+            },
+        )
     }
 }
 
@@ -1521,119 +1685,128 @@ private fun ActivityList(
     amountsVisible: Boolean,
     perspectiveAccountId: String?,
     onActivityClick: (ActivityItem) -> Unit,
+    modifier: Modifier = Modifier,
+    headerContent: LazyListScope.() -> Unit = {},
 ) {
-    when (activity.loadState.refresh) {
-        is LoadState.Loading -> {
-            if (activity.itemCount == 0) {
-                ActivityLoadingSkeleton(modifier = Modifier.fillMaxSize())
-                return
-            }
-        }
-
-        is LoadState.Error -> {
-            EmptyState(
-                icon = R.drawable.ms_receipt,
-                title = stringResource(R.string.activity_load_failed),
-                description = "",
-                modifier = Modifier.fillMaxSize(),
-                action = {
-                    Button(onClick = activity::retry) {
-                        Text(stringResource(R.string.retry))
-                    }
-                },
-            )
-            return
-        }
-
-        is LoadState.NotLoading -> {
-            if (activity.itemCount == 0) {
-                EmptyState(
-                    icon = R.drawable.ms_receipt,
-                    title = stringResource(R.string.no_activity),
-                    description = stringResource(R.string.no_activity_description),
-                    modifier = Modifier.fillMaxSize(),
-                )
-                return
-            }
-        }
-    }
+    val refreshState = activity.loadState.refresh
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         state = rememberLazyListState(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 4.dp,
-            bottom = 104.dp,
-        ),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 104.dp),
     ) {
-        items(
-            count = activity.itemCount,
-            key = { index -> activity[index]?.id ?: index },
-        ) { index ->
-            activity[index]?.let { item ->
-                val prevDate = if (index > 0) activity[index - 1]?.localDate else null
-                val nextDate =
-                    if (index + 1 < activity.itemCount) activity[index + 1]?.localDate else null
-                val isFirstInGroup = prevDate != item.localDate
-                val isLastInGroup = nextDate != item.localDate
-
-                val (groupIndex, groupCount) = when {
-                    isFirstInGroup && isLastInGroup -> 0 to 1
-                    isFirstInGroup -> 0 to 3
-                    isLastInGroup -> 2 to 3
-                    else -> 1 to 3
+        headerContent()
+        when {
+            refreshState is LoadState.Loading && activity.itemCount == 0 -> {
+                item(key = "activity_loading") {
+                    ActivityLoadingSkeleton(modifier = Modifier.fillMaxWidth())
                 }
+            }
 
-                if (isFirstInGroup) {
-                    Text(
-                        text = item.occurredAt.formattedDate(),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(
-                            start = 8.dp,
-                            end = 8.dp,
-                            top = if (index == 0) 8.dp else 18.dp,
-                            bottom = 8.dp,
-                        ),
+            refreshState is LoadState.Error -> {
+                item(key = "activity_error") {
+                    EmptyState(
+                        icon = R.drawable.ms_receipt,
+                        title = stringResource(R.string.activity_load_failed),
+                        description = "",
+                        modifier = Modifier.fillMaxWidth(),
+                        scrollable = false,
+                        action = {
+                            Button(onClick = activity::retry) {
+                                Text(stringResource(R.string.retry))
+                            }
+                        },
                     )
                 }
-                ActivityRow(
-                    item = item,
-                    amountsVisible = amountsVisible,
-                    perspectiveAccountId = perspectiveAccountId,
-                    showTransferSign = false,
-                    shapes = ListItemDefaults.segmentedShapes(groupIndex, groupCount),
-                    onClick = { onActivityClick(item) },
-                )
-                if (!isLastInGroup) {
-                    Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
-                }
             }
-        }
-        when (activity.loadState.append) {
-            is LoadState.Loading -> {
-                item {
-                    ActivityLoadingSkeleton(rowCount = 2)
+
+            refreshState is LoadState.NotLoading && activity.itemCount == 0 -> {
+                item(key = "activity_empty") {
+                    EmptyState(
+                        icon = R.drawable.ms_receipt,
+                        title = stringResource(R.string.no_activity),
+                        description = stringResource(R.string.no_activity_description),
+                        modifier = Modifier.fillMaxWidth(),
+                        scrollable = false,
+                    )
                 }
             }
 
-            is LoadState.Error -> {
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        TextButton(onClick = activity::retry) {
-                            Text(stringResource(R.string.retry))
+            else -> {
+                items(
+                    count = activity.itemCount,
+                    key = { index -> activity[index]?.id ?: index },
+                ) { index ->
+                    activity[index]?.let { item ->
+                        val prevDate = if (index > 0) activity[index - 1]?.localDate else null
+                        val nextDate =
+                            if (index + 1 < activity.itemCount) activity[index + 1]?.localDate else null
+                        val isFirstInGroup = prevDate != item.localDate
+                        val isLastInGroup = nextDate != item.localDate
+
+                        val (groupIndex, groupCount) = when {
+                            isFirstInGroup && isLastInGroup -> 0 to 1
+                            isFirstInGroup -> 0 to 3
+                            isLastInGroup -> 2 to 3
+                            else -> 1 to 3
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        ) {
+                            if (isFirstInGroup) {
+                                Text(
+                                    text = item.occurredAt.formattedDate(),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(
+                                        start = 8.dp,
+                                        end = 8.dp,
+                                        top = if (index == 0) 8.dp else 18.dp,
+                                        bottom = 8.dp,
+                                    ),
+                                )
+                            }
+                            ActivityRow(
+                                item = item,
+                                amountsVisible = amountsVisible,
+                                perspectiveAccountId = perspectiveAccountId,
+                                showTransferSign = false,
+                                shapes = ListItemDefaults.segmentedShapes(groupIndex, groupCount),
+                                onClick = { onActivityClick(item) },
+                            )
+                            if (!isLastInGroup) {
+                                Spacer(Modifier.height(ListItemDefaults.SegmentedGap))
+                            }
                         }
                     }
                 }
-            }
+                when (activity.loadState.append) {
+                    is LoadState.Loading -> {
+                        item(key = "activity_append_loading") {
+                            ActivityLoadingSkeleton(rowCount = 2)
+                        }
+                    }
 
-            is LoadState.NotLoading -> Unit
+                    is LoadState.Error -> {
+                        item(key = "activity_append_error") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                TextButton(onClick = activity::retry) {
+                                    Text(stringResource(R.string.retry))
+                                }
+                            }
+                        }
+                    }
+
+                    is LoadState.NotLoading -> Unit
+                }
+            }
         }
     }
 }

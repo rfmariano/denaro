@@ -1,4 +1,5 @@
 @file:OptIn(
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
     androidx.compose.material3.ExperimentalMaterial3Api::class,
     androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
 )
@@ -9,7 +10,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -64,15 +67,17 @@ fun DashboardControls(
     onAccount: (String?) -> Unit,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
 ) {
     val currencies = state.accounts.map { it.currency }.distinct().sorted()
     val accounts = state.accounts.filter { it.currency == state.selectedCurrency }
     val month = YearMonth.parse(state.selectedMonth)
     val locale = LocalConfiguration.current.locales[0]
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Surface(
@@ -150,53 +155,101 @@ fun DashboardControls(
 }
 
 @Composable
-fun DashboardSummary(snapshot: DashboardSnapshot, amountsVisible: Boolean) {
+fun DashboardSummary(
+    snapshot: DashboardSnapshot,
+    amountsVisible: Boolean,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+    stackCards: Boolean = false,
+) {
     val positiveColor = MaterialTheme.denaroColors.positive
     val netColor = when {
         snapshot.selected.netMinor > 0L -> positiveColor
         snapshot.selected.netMinor < 0L -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurface
     }
+    val largeFont = LocalConfiguration.current.fontScale >= 1.35f
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SummaryCard(
-                label = R.string.income,
-                amount = snapshot.selected.incomeMinor,
-                currency = snapshot.filter.currency,
-                fractionDigits = snapshot.fractionDigits,
-                visible = amountsVisible,
-                amountColor = positiveColor,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.weight(1f),
-            )
-            SummaryCard(
-                label = R.string.expense,
-                amount = snapshot.selected.expenseMinor,
-                currency = snapshot.filter.currency,
-                fractionDigits = snapshot.fractionDigits,
-                visible = amountsVisible,
-                amountColor = MaterialTheme.colorScheme.error,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.weight(1f),
-            )
-            SummaryCard(
-                label = R.string.net,
-                amount = snapshot.selected.netMinor,
-                currency = snapshot.filter.currency,
-                fractionDigits = snapshot.fractionDigits,
-                visible = amountsVisible,
-                amountColor = netColor,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.weight(1f),
-            )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val shouldStack = stackCards || largeFont || maxWidth < 320.dp
+            if (shouldStack) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SummaryCard(
+                        label = R.string.income,
+                        amount = snapshot.selected.incomeMinor,
+                        currency = snapshot.filter.currency,
+                        fractionDigits = snapshot.fractionDigits,
+                        visible = amountsVisible,
+                        amountColor = positiveColor,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    SummaryCard(
+                        label = R.string.expense,
+                        amount = snapshot.selected.expenseMinor,
+                        currency = snapshot.filter.currency,
+                        fractionDigits = snapshot.fractionDigits,
+                        visible = amountsVisible,
+                        amountColor = MaterialTheme.colorScheme.error,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    SummaryCard(
+                        label = R.string.net,
+                        amount = snapshot.selected.netMinor,
+                        currency = snapshot.filter.currency,
+                        fractionDigits = snapshot.fractionDigits,
+                        visible = amountsVisible,
+                        amountColor = netColor,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SummaryCard(
+                        label = R.string.income,
+                        amount = snapshot.selected.incomeMinor,
+                        currency = snapshot.filter.currency,
+                        fractionDigits = snapshot.fractionDigits,
+                        visible = amountsVisible,
+                        amountColor = positiveColor,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SummaryCard(
+                        label = R.string.expense,
+                        amount = snapshot.selected.expenseMinor,
+                        currency = snapshot.filter.currency,
+                        fractionDigits = snapshot.fractionDigits,
+                        visible = amountsVisible,
+                        amountColor = MaterialTheme.colorScheme.error,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SummaryCard(
+                        label = R.string.net,
+                        amount = snapshot.selected.netMinor,
+                        currency = snapshot.filter.currency,
+                        fractionDigits = snapshot.fractionDigits,
+                        visible = amountsVisible,
+                        amountColor = netColor,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
         val expenseDelta = snapshot.selected.expenseMinor - snapshot.previousComparable.expenseMinor
         Surface(
@@ -251,7 +304,7 @@ private fun SummaryCard(
                 text = stringResource(label),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -275,6 +328,7 @@ fun MonthlyCashFlowChart(
     currency: String,
     fractionDigits: Int,
     amountsVisible: Boolean,
+    modifier: Modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
 ) {
     if (months.isEmpty()) return
     val maxAmount = months.maxOf { maxOf(it.incomeMinor, it.expenseMinor) }.coerceAtLeast(1)
@@ -282,6 +336,7 @@ fun MonthlyCashFlowChart(
     val expenseColor = MaterialTheme.colorScheme.error
     val baselineColor = MaterialTheme.colorScheme.outlineVariant
     val locale = LocalConfiguration.current.locales[0]
+    val chartCanvasHeight = if (isCompactHeight()) 124.dp else 164.dp
     val description = if (amountsVisible) {
         months.joinToString { month ->
             "${month.month}: ${
@@ -293,7 +348,7 @@ fun MonthlyCashFlowChart(
     }
 
     DenaroSectionCard(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier,
         contentPadding = PaddingValues(20.dp),
     ) {
         Text(
@@ -301,7 +356,10 @@ fun MonthlyCashFlowChart(
             style = MaterialTheme.typography.titleMediumEmphasized,
         )
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             ChartLegend(incomeColor, stringResource(R.string.income))
             ChartLegend(expenseColor, stringResource(R.string.expense))
         }
@@ -309,7 +367,7 @@ fun MonthlyCashFlowChart(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(164.dp)
+                .height(chartCanvasHeight)
                 .semantics { contentDescription = description },
         ) {
             val groupWidth = size.width / months.size
@@ -355,13 +413,14 @@ fun MonthlyCashFlowChart(
                 Text(
                     text = YearMonth.parse(month.month).month.getDisplayName(
                         TextStyle.SHORT,
-                        locale
+                        locale,
                     ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

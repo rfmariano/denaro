@@ -8,7 +8,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -286,9 +288,8 @@ class DenaroNavigationStateTest {
                     .getOrDefault(false)
             }
 
-            composeRule.onNodeWithContentDescription(
-                context.getString(R.string.home),
-                useUnmergedTree = true,
+            composeRule.onNode(
+                hasText(context.getString(R.string.home)) and isSelectable(),
             ).performClick()
             composeRule.onNodeWithContentDescription(context.getString(R.string.settings))
                 .performClick()
@@ -343,9 +344,8 @@ class DenaroNavigationStateTest {
 
     private fun openIncomeActivityEditor() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        composeRule.onNodeWithContentDescription(
-            context.getString(R.string.activity),
-            useUnmergedTree = true,
+        composeRule.onNode(
+            hasText(context.getString(R.string.activity)) and isSelectable(),
         )
             .performClick()
         composeRule.onNodeWithContentDescription(

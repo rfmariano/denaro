@@ -1,4 +1,4 @@
-- Risolto il cambio lingua su Google Play e preservata la lingua per app di Android.
-- Risolti i rimborsi debiti tra conti negli estratti CSV, i saldi di migrazione per valute senza 2 decimali e la modifica su conti archiviati.
-- Migliorata l'affidabilità di ripristino backup, esportazioni annullate, impostazioni biometriche, saldo nascosto e tocchi rapidi.
-- Migliorata la ricerca con separatori delle migliaia e valute senza spazio.
+- Migliorato il layout orizzontale con barra di navigazione laterale, larghezza leggibile e dialoghi, selettori e schermate vuote scorrevoli.
+- Conservati modifiche non salvate, dialoghi e posizione di scorrimento durante la rotazione.
+- Migliorati etichette TalkBack, aree di tocco e testi ingranditi.
+- Risolti cambio lingua su Google Play, estratti CSV dei debiti, migrazioni, conti archiviati, backup/ripristino e ricerca.

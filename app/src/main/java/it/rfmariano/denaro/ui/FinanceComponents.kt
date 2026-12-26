@@ -24,8 +24,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
@@ -121,9 +123,8 @@ fun AmountVisibilityAction(
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .size(40.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .background(containerColor)
             .testTag("amount_visibility_toggle")
             .combinedClickable(
                 role = Role.Button,
@@ -137,17 +138,25 @@ fun AmountVisibilityAction(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painter = painterResource(
-                if (visibility == AmountVisibility.VISIBLE) {
-                    R.drawable.ms_visibility
-                } else {
-                    R.drawable.ms_visibility_off
-                },
-            ),
-            contentDescription = clickLabel,
-            tint = iconTint,
-        )
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(containerColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(
+                    if (visibility == AmountVisibility.VISIBLE) {
+                        R.drawable.ms_visibility
+                    } else {
+                        R.drawable.ms_visibility_off
+                    },
+                ),
+                contentDescription = clickLabel,
+                tint = iconTint,
+            )
+        }
     }
 }
 
@@ -452,6 +461,9 @@ fun SectionHeader(
             text = title,
             style = MaterialTheme.typography.titleMediumEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .padding(end = if (action != null) 8.dp else 0.dp),
         )
         action?.invoke()
     }
@@ -463,11 +475,13 @@ fun EmptyState(
     title: String,
     description: String,
     modifier: Modifier = Modifier,
+    scrollable: Boolean = true,
     action: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

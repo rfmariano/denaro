@@ -8,21 +8,20 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,8 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,7 +51,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -257,7 +253,11 @@ internal fun BackupSettings(
                 )
             },
             title = { Text(stringResource(R.string.protect_backup)) },
-            text = { Text(stringResource(R.string.protect_backup_description)) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.protect_backup_description))
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     pendingExportProtection = ExportProtectionIntent.PASSWORD
@@ -281,7 +281,11 @@ internal fun BackupSettings(
                 )
             },
             title = { Text(stringResource(R.string.unprotected_backup)) },
-            text = { Text(stringResource(R.string.unprotected_backup_warning)) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.unprotected_backup_warning))
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     pendingExportProtection = ExportProtectionIntent.NONE
@@ -377,7 +381,7 @@ internal fun RestoreConfirmationDialog(
             )
         },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     stringResource(
                         R.string.backup_preview,
@@ -500,7 +504,11 @@ internal fun EraseDataConfirmationDialog(
             )
         },
         title = { Text(stringResource(R.string.erase_data_question)) },
-        text = { Text(stringResource(R.string.erase_data_warning)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.erase_data_warning))
+            }
+        },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
@@ -550,29 +558,15 @@ internal fun PasswordDialog(
     onDismiss: () -> Unit,
     onConfirm: (CharArray) -> Unit,
 ) {
-    val editor = rememberTextFieldState()
-    var password by remember { mutableStateOf("") }
-    var confirmation by remember { mutableStateOf("") }
-    var editingConfirmation by remember { mutableStateOf(false) }
-    val editorText = editor.text.toString()
-    val currentPassword = if (editingConfirmation) password else editorText
-    val currentConfirmation = if (editingConfirmation) editorText else confirmation
+    val passwordState = remember { TextFieldState() }
+    val confirmationState = remember { TextFieldState() }
+    val currentPassword = passwordState.text.toString()
+    val currentConfirmation = confirmationState.text.toString()
     val hasPassword = currentPassword.isNotEmpty()
     val matches = !showConfirmation || currentPassword == currentConfirmation
     val canConfirm = hasPassword && matches
-    val editorFocusRequester = remember { FocusRequester() }
-
-    fun editConfirmation(editConfirmation: Boolean) {
-        if (!showConfirmation || editingConfirmation == editConfirmation) return
-        if (editingConfirmation) confirmation = editor.text.toString()
-        else password = editor.text.toString()
-        val replacement = if (editConfirmation) confirmation else password
-        editor.edit {
-            replace(0, length, replacement)
-            selection = TextRange(length)
-        }
-        editingConfirmation = editConfirmation
-    }
+    val passwordFocusRequester = remember { FocusRequester() }
+    val confirmationFocusRequester = remember { FocusRequester() }
 
     fun submit() {
         if (canConfirm) onConfirm(currentPassword.toCharArray())
@@ -583,87 +577,74 @@ internal fun PasswordDialog(
         title = { Text(title) },
         text = {
             LaunchedEffect(Unit) {
-                editorFocusRequester.requestFocus()
+                passwordFocusRequester.requestFocus()
             }
-            LaunchedEffect(editor) {
+            LaunchedEffect(passwordState, confirmationState) {
                 var initialValue = true
-                snapshotFlow { editor.text }.collect {
+                snapshotFlow {
+                    passwordState.text.toString() to confirmationState.text.toString()
+                }.collect {
                     if (initialValue) initialValue = false else onInputChanged()
                 }
             }
-            Column {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Text(description)
-                Box(
-                    Modifier
+                OutlinedSecureTextField(
+                    shape = MaterialTheme.shapes.large,
+                    state = passwordState,
+                    label = { Text(stringResource(R.string.password)) },
+                    textObfuscationMode = TextObfuscationMode.Hidden,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = if (showConfirmation) ImeAction.Next else ImeAction.Done,
+                    ),
+                    onKeyboardAction = {
+                        if (showConfirmation) confirmationFocusRequester.requestFocus()
+                        else submit()
+                    },
+                    isError = errorMessage != null,
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp)
-                        .height(if (showConfirmation) 120.dp else 56.dp),
-                ) {
-                    if (showConfirmation) {
-                        InactivePasswordField(
-                            value = if (editingConfirmation) password else confirmation,
-                            label = stringResource(
-                                if (editingConfirmation) R.string.password
-                                else R.string.confirm_password,
-                            ),
-                            onClick = { editConfirmation(!editingConfirmation) },
-                            modifier = Modifier
-                                .offset(y = if (editingConfirmation) 0.dp else 64.dp)
-                                .testTag(
-                                    if (editingConfirmation) "password_input"
-                                    else "password_confirmation_input",
-                                ),
-                        )
-                    }
+                        .focusRequester(passwordFocusRequester)
+                        .testTag("password_input"),
+                )
+                if (showConfirmation) {
                     OutlinedSecureTextField(
                         shape = MaterialTheme.shapes.large,
-                        state = editor,
-                        label = {
-                            Text(
-                                stringResource(
-                                    if (editingConfirmation) R.string.confirm_password
-                                    else R.string.password,
-                                ),
-                            )
-                        },
+                        state = confirmationState,
+                        label = { Text(stringResource(R.string.confirm_password)) },
                         textObfuscationMode = TextObfuscationMode.Hidden,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Next,
+                            imeAction = ImeAction.Done,
                         ),
-                        onKeyboardAction = {
-                            if (showConfirmation && !editingConfirmation) editConfirmation(true)
-                            else submit()
-                        },
-                        isError = errorMessage != null && !editingConfirmation,
+                        onKeyboardAction = { submit() },
+                        isError = currentConfirmation.isNotEmpty() && !matches,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .offset(y = if (editingConfirmation) 64.dp else 0.dp)
-                            .focusRequester(editorFocusRequester)
-                            .testTag(
-                                if (editingConfirmation) "password_confirmation_input"
-                                else "password_input",
-                            ),
+                            .focusRequester(confirmationFocusRequester)
+                            .testTag("password_confirmation_input"),
                     )
                 }
                 if (errorMessage != null) {
                     Text(
-                        errorMessage,
+                        text = errorMessage,
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 8.dp),
                     )
                 } else {
                     Text(
-                        stringResource(
+                        text = stringResource(
                             if (hasPassword) R.string.password_guidance else R.string.password_required,
                         ),
-                        Modifier.padding(top = 8.dp),
                     )
                 }
                 if (showConfirmation && currentConfirmation.isNotEmpty() && !matches) {
                     Text(
-                        stringResource(R.string.passwords_do_not_match),
-                        Modifier.padding(top = 8.dp)
+                        text = stringResource(R.string.passwords_do_not_match),
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
             }
@@ -676,31 +657,6 @@ internal fun PasswordDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
-    )
-}
-
-@Composable
-private fun InactivePasswordField(
-    value: String,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    OutlinedTextField(
-        shape = MaterialTheme.shapes.large,
-        value = "\u2022".repeat(value.length),
-        onValueChange = {},
-        enabled = false,
-        label = { Text(label) },
-        singleLine = true,
-        colors = OutlinedTextFieldDefaults.colors(
-            disabledTextColor = MaterialTheme.colorScheme.onSurface,
-            disabledBorderColor = MaterialTheme.colorScheme.outline,
-            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
     )
 }
 
