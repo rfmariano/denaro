@@ -389,13 +389,13 @@ data class DebtRecord(
     val id: String,
     val counterpartyId: String,
     val counterpartyName: String,
-    val accountId: String,
-    val accountName: String,
+    val accountId: String?,
+    val accountName: String?,
     val direction: DebtDirection,
     val principalMinor: Long,
     val repaidMinor: Long,
     val currency: String,
-    val fractionDigits: Int,
+    val fractionDigits: Int?,
     val openedAt: Long,
     val localDate: String,
     val dueDate: String?,
@@ -405,7 +405,7 @@ data class DebtRecord(
 )
 
 data class DebtEntryDefaultsRecord(
-    val accountId: String,
+    val accountId: String?,
     val counterpartyId: String,
 )
 
@@ -425,6 +425,7 @@ interface DebtDao {
         JOIN accounts ON accounts.id = debts.account_id
         JOIN counterparties ON counterparties.id = debts.counterparty_id
         WHERE debts.direction = :direction
+          AND debts.account_id IS NOT NULL
           AND accounts.archived_at IS NULL
           AND counterparties.archived_at IS NULL
         GROUP BY debts.account_id, debts.counterparty_id
@@ -483,7 +484,10 @@ interface DebtDao {
                debts.principal_minor AS principalMinor,
                COALESCE(SUM(debt_repayments.amount_minor), 0) AS repaidMinor,
                debts.currency AS currency,
-               accounts.fraction_digits AS fractionDigits,
+               COALESCE(
+                   accounts.fraction_digits,
+                   (SELECT a.fraction_digits FROM accounts a WHERE a.currency = debts.currency ORDER BY a.created_at, a.id LIMIT 1)
+               ) AS fractionDigits,
                debts.opened_at AS openedAt,
                debts.local_date AS localDate,
                debts.due_date AS dueDate,
@@ -492,7 +496,7 @@ interface DebtDao {
                debts.updated_at AS updatedAt
         FROM debts
         JOIN counterparties ON counterparties.id = debts.counterparty_id
-        JOIN accounts ON accounts.id = debts.account_id
+        LEFT JOIN accounts ON accounts.id = debts.account_id
         LEFT JOIN debt_repayments ON debt_repayments.debt_id = debts.id
         GROUP BY debts.id
         ORDER BY debts.updated_at DESC, debts.id DESC
@@ -511,7 +515,10 @@ interface DebtDao {
                debts.principal_minor AS principalMinor,
                COALESCE(SUM(debt_repayments.amount_minor), 0) AS repaidMinor,
                debts.currency AS currency,
-               accounts.fraction_digits AS fractionDigits,
+               COALESCE(
+                   accounts.fraction_digits,
+                   (SELECT a.fraction_digits FROM accounts a WHERE a.currency = debts.currency ORDER BY a.created_at, a.id LIMIT 1)
+               ) AS fractionDigits,
                debts.opened_at AS openedAt,
                debts.local_date AS localDate,
                debts.due_date AS dueDate,
@@ -520,7 +527,7 @@ interface DebtDao {
                debts.updated_at AS updatedAt
         FROM debts
         JOIN counterparties ON counterparties.id = debts.counterparty_id
-        JOIN accounts ON accounts.id = debts.account_id
+        LEFT JOIN accounts ON accounts.id = debts.account_id
         LEFT JOIN debt_repayments ON debt_repayments.debt_id = debts.id
         WHERE debts.id = :id
         GROUP BY debts.id

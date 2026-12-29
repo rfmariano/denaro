@@ -18,7 +18,7 @@ import androidx.room.RoomDatabase
         BudgetEntity::class,
     ],
     views = [AccountBalance::class],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class DenaroDatabase : RoomDatabase() {

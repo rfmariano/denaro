@@ -1,5 +1,2 @@
-- Nueva pantalla Inicio rápido para tu primera cuenta, categorías iniciales o restaurar copia.
-- Diseño horizontal mejorado con barra lateral, ancho legible y diálogos desplazables.
-- Mayor seguridad: el bloqueo impide abrir la base de datos hasta desbloquear, biometría más segura y recuperación de claves.
-- Inicio, búsqueda y desplazamiento de actividad más rápidos.
-- Corregidos rotación, cambio de idioma, exportaciones CSV y copias de seguridad.
+- Ahora puedes registrar créditos y deudas sin modificar el saldo de una cuenta: ideal para seguir pagos pendientes por trabajos o facturas hasta cobrarlos.
+- Puedes activar o desactivar el impacto en la cuenta al crear o editar una deuda o crédito y elegir cualquier moneda cuando no haya una cuenta vinculada.

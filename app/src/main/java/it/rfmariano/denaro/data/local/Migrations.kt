@@ -65,6 +65,39 @@ FROM accounts
 LEFT JOIN account_movements ON account_movements.account_id = accounts.id
 GROUP BY accounts.id, accounts.currency, accounts.opening_balance_minor"""
 
+private const val ACCOUNT_BALANCE_QUERY_V6 =
+    """WITH account_movements(account_id, amount_minor) AS (
+SELECT account_id,
+       CASE type WHEN 'INCOME' THEN amount_minor ELSE -amount_minor END
+FROM transactions
+UNION ALL
+SELECT account_id, delta_minor
+FROM balance_adjustments
+UNION ALL
+SELECT from_account_id, -amount_minor
+FROM transfers
+UNION ALL
+SELECT to_account_id, amount_minor
+FROM transfers
+UNION ALL
+SELECT account_id,
+       CASE direction WHEN 'BORROWED' THEN principal_minor ELSE -principal_minor END
+FROM debts
+UNION ALL
+SELECT debt_repayments.account_id,
+       CASE debts.direction WHEN 'BORROWED' THEN -debt_repayments.amount_minor ELSE debt_repayments.amount_minor END
+FROM debt_repayments
+JOIN debts ON debts.id = debt_repayments.debt_id
+)
+SELECT accounts.id AS account_id,
+       accounts.currency AS currency,
+       accounts.fraction_digits AS fraction_digits,
+       accounts.opening_balance_minor +
+           COALESCE(SUM(account_movements.amount_minor), 0) AS balance_minor
+FROM accounts
+LEFT JOIN account_movements ON account_movements.account_id = accounts.id
+GROUP BY accounts.id, accounts.currency, accounts.fraction_digits, accounts.opening_balance_minor"""
+
 val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(
@@ -234,7 +267,7 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
         )
         convertLegacyAmountsToNaturalScales(db)
         db.execSQL("DROP VIEW IF EXISTS `account_balances`")
-        db.execSQL("CREATE VIEW `account_balances` AS $ACCOUNT_BALANCE_QUERY")
+        db.execSQL("CREATE VIEW `account_balances` AS $ACCOUNT_BALANCE_QUERY_V6")
     }
 
     private fun convertLegacyAmountsToNaturalScales(db: SupportSQLiteDatabase) {
@@ -292,5 +325,54 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
         var value = 1L
         repeat(exponent) { value *= 10L }
         return value
+    }
+}
+
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `debts_new` (
+                `id` TEXT NOT NULL,
+                `counterparty_id` TEXT NOT NULL,
+                `account_id` TEXT,
+                `direction` TEXT NOT NULL,
+                `principal_minor` INTEGER NOT NULL,
+                `currency` TEXT NOT NULL,
+                `opened_at` INTEGER NOT NULL,
+                `local_date` TEXT NOT NULL,
+                `due_date` TEXT,
+                `note` TEXT,
+                `created_at` INTEGER NOT NULL,
+                `updated_at` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`counterparty_id`) REFERENCES `counterparties`(`id`)
+                    ON UPDATE NO ACTION ON DELETE RESTRICT,
+                FOREIGN KEY(`account_id`) REFERENCES `accounts`(`id`)
+                    ON UPDATE NO ACTION ON DELETE RESTRICT
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            INSERT INTO `debts_new` (
+                `id`, `counterparty_id`, `account_id`, `direction`,
+                `principal_minor`, `currency`, `opened_at`, `local_date`,
+                `due_date`, `note`, `created_at`, `updated_at`
+            )
+            SELECT
+                `id`, `counterparty_id`, `account_id`, `direction`,
+                `principal_minor`, `currency`, `opened_at`, `local_date`,
+                `due_date`, `note`, `created_at`, `updated_at`
+            FROM `debts`
+            """.trimIndent(),
+        )
+        db.execSQL("DROP TABLE `debts`")
+        db.execSQL("ALTER TABLE `debts_new` RENAME TO `debts`")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_debts_counterparty_id` ON `debts` (`counterparty_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_debts_account_id` ON `debts` (`account_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_debts_due_date` ON `debts` (`due_date`)")
+        db.execSQL("DROP VIEW IF EXISTS `account_balances`")
+        db.execSQL("CREATE VIEW `account_balances` AS $ACCOUNT_BALANCE_QUERY")
     }
 }

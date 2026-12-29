@@ -64,6 +64,7 @@
     <string name="delete_debt">¿Eliminar deuda?</string>
     <string name="delete_credit">¿Eliminar crédito?</string>
     <string name="delete_debt_message">El movimiento inicial y todos los pagos se eliminarán de los saldos de las cuentas.</string>
+    <string name="delete_debt_no_account_message">Todos los pagos se eliminarán de los saldos de las cuentas.</string>
     <string name="debt_saved">Deuda guardada.</string>
     <string name="credit_saved">Crédito guardado.</string>
     <string name="debt_deleted">Deuda eliminada.</string>
@@ -80,6 +81,12 @@
     <string name="no_counterparties">Aún no hay personas ni organizaciones</string>
     <string name="received_into">Recibido en</string>
     <string name="paid_from">Pagado desde</string>
+    <string name="affect_account_debt">Sumar a la cuenta</string>
+    <string name="affect_account_debt_description">Suma este importe al saldo de una cuenta</string>
+    <string name="affect_account_credit">Restar de la cuenta</string>
+    <string name="affect_account_credit_description">Descuenta este importe del saldo de una cuenta</string>
+    <string name="no_account_affected">Ninguna cuenta afectada</string>
+    <string name="no_repayment_accounts_for_currency">Crea una cuenta activa en %1$s para registrar un pago.</string>
     <string name="opened_date">Fecha de inicio</string>
     <string name="due_date">Fecha de vencimiento</string>
     <string name="clear_due_date">Quitar fecha de vencimiento</string>

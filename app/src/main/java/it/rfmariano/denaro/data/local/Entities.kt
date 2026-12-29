@@ -279,7 +279,7 @@ data class CounterpartyEntity(
 data class DebtEntity(
     @PrimaryKey val id: String,
     @ColumnInfo(name = "counterparty_id") val counterpartyId: String,
-    @ColumnInfo(name = "account_id") val accountId: String,
+    @ColumnInfo(name = "account_id") val accountId: String?,
     val direction: DebtDirection,
     @ColumnInfo(name = "principal_minor") val principalMinor: Long,
     val currency: String,

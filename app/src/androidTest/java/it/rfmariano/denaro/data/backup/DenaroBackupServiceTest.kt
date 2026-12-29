@@ -933,6 +933,61 @@ class DenaroBackupServiceTest {
         }
     }
 
+    @Test
+    fun backupV4RoundTripsAccountlessDebtAndRepayments() = runBlocking {
+        withDatabase { database ->
+            seed(database)
+            database.backupDao().insertDebts(
+                listOf(
+                    DebtEntity(
+                        id = "d-no-acc",
+                        counterpartyId = "p1",
+                        accountId = null,
+                        direction = DebtDirection.LENT,
+                        principalMinor = 5_000,
+                        currency = "EUR",
+                        openedAt = 11,
+                        localDate = "2026-08-15",
+                        dueDate = null,
+                        note = "Contract work",
+                        createdAt = 11,
+                        updatedAt = 11,
+                    ),
+                ),
+            )
+            database.backupDao().insertDebtRepayments(
+                listOf(
+                    DebtRepaymentEntity(
+                        id = "q-no-acc",
+                        debtId = "d-no-acc",
+                        accountId = "a1",
+                        amountMinor = 2_000,
+                        occurredAt = 12,
+                        localDate = "2026-08-16",
+                        note = "Partial",
+                        createdAt = 12,
+                        updatedAt = 12,
+                    ),
+                ),
+            )
+            val balanceBefore = requireNotNull(database.accountBalanceDao().getByAccount("a1")).balanceMinor
+            val service = DenaroBackupService(database, "2.0-test")
+
+            val backup = ByteArrayOutputStream().also { service.create(it, null) }.toByteArray()
+            service.eraseFinanceData()
+            service.restore(ByteArrayInputStream(backup), null, backup.contentDigest()) {}
+
+            val restored = requireNotNull(database.debtDao().getById("d-no-acc"))
+            assertEquals(null, restored.accountId)
+            assertEquals("EUR", restored.currency)
+            assertEquals(5_000L, restored.principalMinor)
+            assertEquals(
+                balanceBefore,
+                requireNotNull(database.accountBalanceDao().getByAccount("a1")).balanceMinor,
+            )
+        }
+    }
+
     private suspend fun snapshot(database: DenaroDatabase): List<Any> = database.backupDao().run {
         accounts() + categories() + recurringRules() + transactions() + balanceAdjustments() +
                 transfers() + counterparties() + debts() + debtRepayments() + budgets()

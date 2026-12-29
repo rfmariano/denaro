@@ -893,6 +893,111 @@ class EditorSubmissionTest {
             .assertDoesNotExist()
     }
 
+    @Test
+    fun newCreditCanBeSavedWithoutSubtractingFromAccount() = runBlocking {
+        val accountId = repository.createAccount(AccountInput("Checking", null, 10_000, "EUR"))
+        repository.createCounterparty(CounterpartyInput("Client", null))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var savedId: String? = null
+
+        composeRule.setContent {
+            DenaroTheme {
+                DebtEditorScreen(
+                    repository = repository,
+                    debtId = null,
+                    initialDirection = DebtDirection.LENT,
+                    onBack = {},
+                    onFinished = { savedId = it },
+                    onDeleted = {},
+                    onMessage = {},
+                )
+            }
+        }
+
+        composeRule.waitUntil {
+            composeRule.onAllNodesWithText("Checking").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(context.getString(R.string.affect_account_credit)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.amount)).performTextInput("250.00")
+        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+
+        composeRule.waitUntil { savedId != null }
+        val saved = requireNotNull(repository.observeDebt(requireNotNull(savedId)).first())
+        assertNull(saved.accountId)
+        assertEquals("EUR", saved.currency)
+        assertEquals(25_000L, saved.principalMinor)
+        assertEquals(10_000L, repository.observeAccount(accountId).first()?.balanceMinor)
+    }
+
+    @Test
+    fun editingCreditCanDetachFromAccount() = runBlocking {
+        val accountId = repository.createAccount(AccountInput("Checking", null, 10_000, "EUR"))
+        val partyId = repository.createCounterparty(CounterpartyInput("Client", null))
+        val debtId = repository.createDebt(
+            DebtInput(partyId, accountId, DebtDirection.LENT, 2_500, 1, null, null),
+        )
+        assertEquals(7_500L, repository.observeAccount(accountId).first()?.balanceMinor)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val completions = AtomicInteger()
+
+        composeRule.setContent {
+            DenaroTheme {
+                DebtEditorScreen(
+                    repository = repository,
+                    debtId = debtId,
+                    onBack = {},
+                    onFinished = { completions.incrementAndGet() },
+                    onDeleted = {},
+                    onMessage = {},
+                )
+            }
+        }
+
+        composeRule.waitUntil {
+            composeRule.onAllNodesWithText("Checking").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(context.getString(R.string.affect_account_credit)).performClick()
+        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+
+        composeRule.waitUntil { completions.get() == 1 }
+        assertNull(repository.observeDebt(debtId).first()?.accountId)
+        assertEquals(10_000L, repository.observeAccount(accountId).first()?.balanceMinor)
+    }
+
+    @Test
+    fun newCreditCanBeSavedWhenNoAccountsExist() = runBlocking {
+        repository.createCounterparty(CounterpartyInput("Client", null))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var savedId: String? = null
+
+        composeRule.setContent {
+            DenaroTheme {
+                DebtEditorScreen(
+                    repository = repository,
+                    debtId = null,
+                    initialDirection = DebtDirection.LENT,
+                    onBack = {},
+                    onFinished = { savedId = it },
+                    onDeleted = {},
+                    onMessage = {},
+                )
+            }
+        }
+
+        composeRule.waitUntil {
+            composeRule.onAllNodesWithText("Client").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText(context.getString(R.string.currency))
+                    .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(context.getString(R.string.amount)).performTextInput("100")
+        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+
+        composeRule.waitUntil { savedId != null }
+        val saved = requireNotNull(repository.observeDebt(requireNotNull(savedId)).first())
+        assertNull(saved.accountId)
+        assertEquals(10_000L, saved.principalMinor)
+    }
+
     private fun openNewParentDialog() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         composeRule.onNodeWithText(context.getString(R.string.parent_category)).performClick()

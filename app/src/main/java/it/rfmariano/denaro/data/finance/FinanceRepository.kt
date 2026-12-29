@@ -343,13 +343,13 @@ class FinanceRepository(
         } ?: DebtEntryDefaults()
 
     suspend fun createDebt(input: DebtInput): String {
-        val account = validateDebt(input)
+        val currency = validateDebt(input)
         val now = clock()
         return UuidV7.generate().also { id ->
             database.debtDao().insert(
                 DebtEntity(
                     id, input.counterpartyId, input.accountId, input.direction,
-                    input.principalMinor, account.currency, input.openedAt,
+                    input.principalMinor, currency, input.openedAt,
                     input.openedAt.localDate(), input.dueDate, input.note.normalized(), now, now,
                 ),
             )
@@ -358,13 +358,13 @@ class FinanceRepository(
 
     suspend fun updateDebt(id: String, input: DebtInput) = database.withTransaction {
         val existing = requireNotNull(database.debtDao().getById(id)) { "Debt not found" }
-        val account = validateDebt(
+        val currency = validateDebt(
             input,
             allowedArchivedCounterpartyId = existing.counterpartyId,
             allowedArchivedAccountId = existing.accountId,
         )
         val repayments = database.debtDao().getRepayments(id)
-        require(account.currency == existing.currency) { "Debt currency cannot be changed" }
+        require(currency == existing.currency) { "Debt currency cannot be changed" }
         require(repayments.isEmpty() || input.direction == existing.direction) {
             "Direction cannot be changed after a repayment"
         }
@@ -1097,7 +1097,7 @@ class FinanceRepository(
         input: DebtInput,
         allowedArchivedCounterpartyId: String? = null,
         allowedArchivedAccountId: String? = null,
-    ): AccountEntity {
+    ): String {
         require(input.principalMinor > 0) { "Amount must be greater than zero" }
         require(input.openedAt >= 0) { "Date is invalid" }
         val counterparty =
@@ -1113,7 +1113,22 @@ class FinanceRepository(
                 "Due date cannot be before the opening date"
             }
         }
-        return requireActiveAccount(input.accountId, allowedArchivedAccountId)
+        val accountId = input.accountId
+        return if (accountId != null) {
+            val account = requireActiveAccount(accountId, allowedArchivedAccountId)
+            if (input.currency != null) {
+                require(input.currency == account.currency) {
+                    "Debt currency must match its account"
+                }
+            }
+            account.currency
+        } else {
+            val currency = requireNotNull(input.currency?.trim()?.takeIf(String::isNotEmpty)) {
+                "Currency is required"
+            }
+            require(CurrencyCatalog.isValid(currency)) { "Unsupported currency" }
+            currency
+        }
     }
 
     private suspend fun validateDebtRepayment(
@@ -1307,7 +1322,7 @@ class FinanceRepository(
         localDate = localDate,
         dueDate = dueDate,
         note = note,
-        fractionDigits = fractionDigits,
+        fractionDigits = fractionDigits ?: Money.fractionDigitsForCurrency(currency),
     )
 
     private fun CategoryEntity.toSummary(usageCount: Int = 0) = CategorySummary(

@@ -7,6 +7,7 @@
 package it.rfmariano.denaro.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,7 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -53,6 +55,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,11 +64,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,6 +79,7 @@ import it.rfmariano.denaro.R
 import it.rfmariano.denaro.data.finance.AccountSummary
 import it.rfmariano.denaro.data.finance.CounterpartyInput
 import it.rfmariano.denaro.data.finance.CounterpartySummary
+import it.rfmariano.denaro.data.finance.CurrencyCatalog
 import it.rfmariano.denaro.data.finance.DebtEntryDefaults
 import it.rfmariano.denaro.data.finance.DebtInput
 import it.rfmariano.denaro.data.finance.DebtRepaymentInput
@@ -784,7 +790,7 @@ fun DebtDetailScreen(
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = debt.accountName,
+                            text = debt.accountName ?: stringResource(R.string.no_account_affected),
                             style = MaterialTheme.typography.bodyMedium,
                             color = heroContent.copy(alpha = 0.8f),
                         )
@@ -889,19 +895,47 @@ fun DebtEditorScreen(
     debtId: String?,
     initialDirection: DebtDirection = DebtDirection.BORROWED,
     prefill: QuickEntryPrefill? = null,
+    includeAllCurrencies: Boolean = false,
     onBack: () -> Unit,
     onFinished: (String) -> Unit,
     onDeleted: () -> Unit,
     onMessage: (String) -> Unit,
 ) {
-    val accounts by remember(repository) { repository.observeAllAccounts() }
-        .collectAsStateWithLifecycle(emptyList())
+    val accountsState by remember(repository) { repository.observeAllAccounts() }
+        .collectAsStateWithLifecycle<List<AccountSummary>?>(null)
+    val accounts = accountsState.orEmpty()
+    val accountsLoaded = accountsState != null
     val counterparties by remember(repository) { repository.observeCounterparties(includeArchived = true) }
         .collectAsStateWithLifecycle(emptyList())
     val initialPrefill = prefill.takeIf { debtId == null }
+    val appLocale = LocalConfiguration.current.locales[0]
+    val usedCurrencies = remember(accounts) {
+        accounts.filter { it.archivedAt == null }.map { it.currency }
+    }
+    val defaultCurrency = remember(usedCurrencies, appLocale, includeAllCurrencies) {
+        CurrencyCatalog.automaticDefault(
+            usedCurrencies,
+            appLocale,
+            includeAll = includeAllCurrencies,
+        )
+    }
     var direction by rememberSaveable { mutableStateOf(initialDirection) }
     var counterpartyId by rememberSaveable { mutableStateOf("") }
+    var affectsAccount by rememberSaveable(debtId) { mutableStateOf(true) }
+    var affectsAccountCustomized by rememberSaveable(debtId) { mutableStateOf(false) }
+    var originalHasAccount by rememberSaveable(debtId) { mutableStateOf(true) }
     var accountId by rememberSaveable { mutableStateOf("") }
+    var currency by rememberSaveable(debtId) {
+        mutableStateOf(
+            initialPrefill?.currencyHint?.takeIf(CurrencyCatalog::isValid) ?: defaultCurrency,
+        )
+    }
+    var currencyCustomized by rememberSaveable(debtId) {
+        mutableStateOf(initialPrefill?.currencyHint?.let(CurrencyCatalog::isValid) == true)
+    }
+    var currencyValid by rememberSaveable(debtId) { mutableStateOf(true) }
+    var existingCurrency by rememberSaveable(debtId) { mutableStateOf<String?>(null) }
+    var existingFractionDigits by rememberSaveable(debtId) { mutableIntStateOf(2) }
     var amount by rememberSaveable { mutableStateOf(initialPrefill?.amount.orEmpty()) }
     var openedAt by rememberSaveable {
         mutableLongStateOf(initialPrefill?.occurredAtMillis ?: System.currentTimeMillis())
@@ -937,26 +971,64 @@ fun DebtEditorScreen(
     val deleted = stringResource(
         if (direction == DebtDirection.BORROWED) R.string.debt_deleted else R.string.credit_deleted,
     )
-    val selectedAccount = accounts.firstOrNull { it.id == accountId }
+    val unsupportedCurrencyMessage = stringResource(R.string.unsupported_currency)
+    val selectableAccounts = remember(accounts, debtId, existingCurrency, accountId) {
+        accounts.filter { account ->
+            val activeOrCurrent = account.archivedAt == null || account.id == accountId
+            val currencyMatches = debtId == null || existingCurrency == null || account.currency == existingCurrency
+            activeOrCurrent && currencyMatches
+        }
+    }
+    val canAffectAccount = selectableAccounts.isNotEmpty()
+    val selectedAccount = selectableAccounts.firstOrNull { it.id == accountId }
+    val effectiveCurrency = if (affectsAccount) {
+        selectedAccount?.currency
+    } else {
+        currency.takeIf(String::isNotBlank)
+    }
+    val effectiveFractionDigits = if (affectsAccount) {
+        selectedAccount?.fractionDigits
+    } else if (debtId != null) {
+        existingFractionDigits
+    } else {
+        accounts.firstOrNull { it.currency == currency }?.fractionDigits
+            ?: currency.takeIf(CurrencyCatalog::isValid)?.let(Money::fractionDigitsForCurrency)
+    }
     val selectorsReady = loaded
-    val belowRepaymentsWarning = selectedAccount?.let { account ->
-        runCatching { Money.parseMinorUnits(amount, account.fractionDigits) }.getOrNull()
+    val belowRepaymentsWarning = if (effectiveCurrency != null && effectiveFractionDigits != null) {
+        runCatching { Money.parseMinorUnits(amount, effectiveFractionDigits) }.getOrNull()
             ?.let { parsed ->
                 if (repaidAmountMinor > 0 && parsed < repaidAmountMinor) {
                     stringResource(
                         R.string.principal_below_repayments,
                         Money.format(
                             repaidAmountMinor,
-                            account.currency,
-                            account.fractionDigits,
+                            effectiveCurrency,
+                            effectiveFractionDigits,
                         ),
                     )
                 } else {
                     null
                 }
             }
+    } else {
+        null
     }
 
+    LaunchedEffect(accountsLoaded, canAffectAccount, affectsAccountCustomized, debtId) {
+        if (debtId == null && accountsLoaded && !canAffectAccount && !affectsAccountCustomized) {
+            affectsAccount = false
+        }
+    }
+    LaunchedEffect(defaultCurrency, selectedAccount, affectsAccount, currencyCustomized, debtId) {
+        if (debtId == null && !currencyCustomized) {
+            currency = if (affectsAccount && selectedAccount != null) {
+                selectedAccount.currency
+            } else {
+                defaultCurrency
+            }
+        }
+    }
     LaunchedEffect(direction, debtId) {
         if (debtId == null && defaultsAppliedDirection != direction) {
             debtDefaults = repository.getDebtEntryDefaults(direction)
@@ -1023,7 +1095,13 @@ fun DebtEditorScreen(
             repository.observeDebt(id).first { it != null }?.let { debt ->
                 direction = debt.direction
                 counterpartyId = debt.counterpartyId
-                accountId = debt.accountId
+                affectsAccount = debt.accountId != null
+                originalHasAccount = debt.accountId != null
+                accountId = debt.accountId.orEmpty()
+                currency = debt.currency
+                existingCurrency = debt.currency
+                existingFractionDigits = debt.fractionDigits
+                currencyValid = true
                 amount = Money.toInputAmount(debt.principalMinor, debt.fractionDigits)
                 openedAt = debt.openedAt
                 dueDate = debt.dueDate
@@ -1033,6 +1111,11 @@ fun DebtEditorScreen(
                 loaded = true
             }
         }
+    }
+    val canSave = loaded && !saving && if (affectsAccount) {
+        selectedAccount != null
+    } else {
+        debtId != null || currencyValid
     }
     Scaffold(
         topBar = {
@@ -1057,23 +1140,39 @@ fun DebtEditorScreen(
                 colors = denaroTopAppBarColors(),
                 actions = {
                     FilledTonalButton(
-                        enabled = loaded && selectedAccount != null && !saving,
+                        enabled = canSave,
                         modifier = Modifier.padding(end = 8.dp),
                         onClick = {
                             if (saving) return@FilledTonalButton
-                            val account = selectedAccount ?: return@FilledTonalButton
+                            val account = if (affectsAccount) {
+                                selectedAccount ?: return@FilledTonalButton
+                            } else {
+                                null
+                            }
                             saving = true
                             error = null
                             scope.launch {
+                                if (account == null && debtId == null && !CurrencyCatalog.isValid(currency)) {
+                                    error = unsupportedCurrencyMessage
+                                    saving = false
+                                    return@launch
+                                }
                                 runCatching {
+                                    val fractionDigits = account?.fractionDigits
+                                        ?: if (debtId != null) {
+                                            existingFractionDigits
+                                        } else {
+                                            repository.getFractionDigitsForNewAccount(currency)
+                                        }
                                     val input = DebtInput(
-                                        counterpartyId,
-                                        accountId,
-                                        direction,
-                                        Money.parseMinorUnits(amount, account.fractionDigits),
-                                        openedAt,
-                                        dueDate,
-                                        note,
+                                        counterpartyId = counterpartyId,
+                                        accountId = account?.id,
+                                        direction = direction,
+                                        principalMinor = Money.parseMinorUnits(amount, fractionDigits),
+                                        openedAt = openedAt,
+                                        dueDate = dueDate,
+                                        note = note,
+                                        currency = account?.currency ?: currency,
                                     )
                                     if (debtId == null) {
                                         repository.createDebt(input)
@@ -1158,33 +1257,127 @@ fun DebtEditorScreen(
                             },
                         ),
                     )
-                    AccountSelector(
-                        label = stringResource(
-                            if (direction == DebtDirection.BORROWED) {
-                                R.string.received_into
-                            } else {
-                                R.string.paid_from
-                            },
-                        ),
-                        accounts = accounts.filter { it.archivedAt == null || it.id == accountId },
-                        selectedId = accountId,
-                        onSelected = {
-                            amount = Money.rescaleInput(
-                                amount,
-                                accounts.firstOrNull { account -> account.id == accountId }?.fractionDigits,
-                                accounts.firstOrNull { account -> account.id == it }?.fractionDigits,
+                    val toggleEnabled = selectorsReady && (affectsAccount || canAffectAccount)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .toggleable(
+                                value = affectsAccount,
+                                enabled = toggleEnabled,
+                                role = Role.Switch,
+                                onValueChange = { checked ->
+                                    val oldFractionDigits = effectiveFractionDigits
+                                    affectsAccount = checked
+                                    affectsAccountCustomized = true
+                                    if (!checked) {
+                                        if (debtId == null) {
+                                            selectedAccount?.let { account ->
+                                                currency = account.currency
+                                                currencyValid = true
+                                            }
+                                        }
+                                    } else {
+                                        val targetAccount =
+                                            selectableAccounts.firstOrNull { it.id == accountId }
+                                                ?: selectableAccounts.firstOrNull { it.currency == currency }
+                                                ?: selectableAccounts.firstOrNull()
+                                        if (targetAccount != null) {
+                                            amount = Money.rescaleInput(
+                                                amount,
+                                                oldFractionDigits,
+                                                targetAccount.fractionDigits,
+                                            )
+                                            accountId = targetAccount.id
+                                            accountCustomized = true
+                                        }
+                                    }
+                                },
                             )
-                            accountId = it
-                            accountCustomized = true
-                        },
-                        enabled = selectorsReady,
-                    )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(
+                                    if (direction == DebtDirection.BORROWED) {
+                                        R.string.affect_account_debt
+                                    } else {
+                                        R.string.affect_account_credit
+                                    },
+                                ),
+                                style = MaterialTheme.typography.titleMediumEmphasized,
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (direction == DebtDirection.BORROWED) {
+                                        R.string.affect_account_debt_description
+                                    } else {
+                                        R.string.affect_account_credit_description
+                                    },
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Switch(
+                            checked = affectsAccount,
+                            onCheckedChange = null,
+                            enabled = toggleEnabled,
+                        )
+                    }
+                    if (affectsAccount) {
+                        AccountSelector(
+                            label = stringResource(
+                                if (direction == DebtDirection.BORROWED) {
+                                    R.string.received_into
+                                } else {
+                                    R.string.paid_from
+                                },
+                            ),
+                            accounts = selectableAccounts,
+                            selectedId = accountId,
+                            onSelected = {
+                                amount = Money.rescaleInput(
+                                    amount,
+                                    accounts.firstOrNull { account -> account.id == accountId }?.fractionDigits,
+                                    accounts.firstOrNull { account -> account.id == it }?.fractionDigits,
+                                )
+                                accountId = it
+                                accountCustomized = true
+                            },
+                            enabled = selectorsReady,
+                        )
+                    } else {
+                        CurrencyComboBox(
+                            code = currency,
+                            enabled = selectorsReady && debtId == null,
+                            includeAll = includeAllCurrencies,
+                            preferredCodes = remember(usedCurrencies, appLocale) {
+                                CurrencyCatalog.preferredCodes(usedCurrencies, appLocale)
+                            },
+                            onCodeChange = { newCode ->
+                                val newFractionDigits = accounts
+                                    .firstOrNull { it.currency == newCode }?.fractionDigits
+                                    ?: Money.fractionDigitsForCurrency(newCode)
+                                amount = Money.rescaleInput(
+                                    amount,
+                                    effectiveFractionDigits,
+                                    newFractionDigits,
+                                )
+                                currency = newCode
+                                currencyCustomized = true
+                            },
+                            onValidChange = { currencyValid = it },
+                        )
+                    }
                     OutlinedTextField(
                         shape = MaterialTheme.shapes.large,
                         value = amount,
                         onValueChange = { amount = it },
                         label = { Text(stringResource(R.string.amount)) },
-                        suffix = selectedAccount?.let { { Text(it.currency) } },
+                        suffix = effectiveCurrency?.let { { Text(it) } },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -1297,7 +1490,15 @@ fun DebtEditorScreen(
             },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    Text(stringResource(R.string.delete_debt_message))
+                    Text(
+                        stringResource(
+                            if (originalHasAccount) {
+                                R.string.delete_debt_message
+                            } else {
+                                R.string.delete_debt_no_account_message
+                            },
+                        ),
+                    )
                 }
             },
             confirmButton = {
@@ -1348,8 +1549,10 @@ fun DebtRepaymentEditorScreen(
 ) {
     val debt by remember(repository, debtId) { repository.observeDebt(debtId) }
         .collectAsStateWithLifecycle(null)
-    val accounts by remember(repository) { repository.observeActiveAccounts() }
-        .collectAsStateWithLifecycle(emptyList())
+    val accountsState by remember(repository) { repository.observeActiveAccounts() }
+        .collectAsStateWithLifecycle<List<AccountSummary>?>(null)
+    val accounts = accountsState.orEmpty()
+    val accountsLoaded = accountsState != null
     val allAccounts by remember(repository) { repository.observeAllAccounts() }
         .collectAsStateWithLifecycle(emptyList())
     var accountId by rememberSaveable { mutableStateOf("") }
@@ -1491,8 +1694,18 @@ fun DebtRepaymentEditorScreen(
                             )
                             accountId = it
                         },
-                        enabled = loaded && debt != null,
+                        enabled = loaded && debt != null && selectableAccounts.isNotEmpty(),
                     )
+                    if (accountsLoaded && debt != null && selectableAccounts.isEmpty()) {
+                        Text(
+                            text = stringResource(
+                                R.string.no_repayment_accounts_for_currency,
+                                debt!!.currency,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     OutlinedTextField(
                         shape = MaterialTheme.shapes.large,
                         value = amount,

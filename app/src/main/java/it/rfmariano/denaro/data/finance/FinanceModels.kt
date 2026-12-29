@@ -77,8 +77,8 @@ data class DebtSummary(
     val id: String,
     val counterpartyId: String,
     val counterpartyName: String,
-    val accountId: String,
-    val accountName: String,
+    val accountId: String?,
+    val accountName: String?,
     val direction: DebtDirection,
     val principalMinor: Long,
     val repaidMinor: Long,
@@ -96,12 +96,13 @@ data class DebtSummary(
 
 data class DebtInput(
     val counterpartyId: String,
-    val accountId: String,
+    val accountId: String?,
     val direction: DebtDirection,
     val principalMinor: Long,
     val openedAt: Long,
     val dueDate: String?,
     val note: String?,
+    val currency: String? = null,
 )
 
 data class DebtEntryDefaults(
