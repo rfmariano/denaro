@@ -330,6 +330,10 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
 
 val MIGRATION_7_8 = object : Migration(7, 8) {
     override fun migrate(db: SupportSQLiteDatabase) {
+        // Drop views referencing `debts` before dropping/renaming it: SQLCipher uses
+        // modern SQLite (legacy_alter_table = OFF), which validates existing views
+        // during ALTER TABLE ... RENAME and aborts if a view references a dropped table.
+        db.execSQL("DROP VIEW IF EXISTS `account_balances`")
         db.execSQL(
             """
             CREATE TABLE IF NOT EXISTS `debts_new` (
@@ -372,7 +376,6 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_debts_counterparty_id` ON `debts` (`counterparty_id`)")
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_debts_account_id` ON `debts` (`account_id`)")
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_debts_due_date` ON `debts` (`due_date`)")
-        db.execSQL("DROP VIEW IF EXISTS `account_balances`")
         db.execSQL("CREATE VIEW `account_balances` AS $ACCOUNT_BALANCE_QUERY")
     }
 }
