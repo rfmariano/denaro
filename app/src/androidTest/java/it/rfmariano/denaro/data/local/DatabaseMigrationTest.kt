@@ -1,8 +1,11 @@
 package it.rfmariano.denaro.data.local
 
 import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import it.rfmariano.denaro.data.security.SqlCipherLoader
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -17,6 +20,11 @@ class DatabaseMigrationTest {
     val helper = MigrationTestHelper(
         InstrumentationRegistry.getInstrumentation(),
         DenaroDatabase::class.java,
+        emptyList(),
+        SupportSQLiteOpenHelper.Factory { configuration ->
+            SqlCipherLoader.load()
+            SupportOpenHelperFactory(TEST_PASSPHRASE.copyOf()).create(configuration)
+        },
     )
 
     @After
@@ -422,5 +430,6 @@ class DatabaseMigrationTest {
 
     private companion object {
         const val TEST_DATABASE = "migration-test"
+        val TEST_PASSPHRASE = ByteArray(32) { it.toByte() }
     }
 }
