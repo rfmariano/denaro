@@ -1,8 +1,9 @@
 # Denaro CI and releases
 
-Pull requests targeting `main` run the single required check **PR checks**, which
-executes `testDebugUnitTest` and `lintDebug`. Ordinary pushes to `main` do not run
-CI or publish releases.
+Pull requests targeting `main` and pushes to `main` run the single required
+check **PR checks**, which executes `testDebugUnitTest` and `lintDebug` (skipping
+Gradle on docs/marketing-only changes). Pushes to `main` seed the shared Gradle
+cache that PRs and tag releases read from, and never publish releases.
 
 Pushing a semantic-version tag such as `v2.3.2` or `v2.4.0-beta.1` starts the
 release workflow. The tagged commit must be contained in `main`. Release tags
@@ -53,7 +54,9 @@ publishes the AAB only; it does not run Gradle Play Publisher's separate
 
 ## GitHub configuration
 
-Create a protected environment named `play-internal`. Put these secrets in it:
+Create a protected environment named `play-internal`, restricted to tags
+matching `v*` (optionally with a required reviewer for manual approval). Put
+these secrets in it:
 
 - `DENARO_UPLOAD_KEYSTORE_BASE64`
 - `DENARO_UPLOAD_STORE_PASSWORD`
@@ -68,10 +71,11 @@ string for `DENARO_UPLOAD_KEYSTORE_BASE64`. The workflow decodes it only into th
 ephemeral runner directory. `keystore.properties` continues to support local
 release signing and remains ignored by Git.
 
-Protect `main` by requiring pull requests, requiring the **PR checks** status
-check, requiring branches to be current before merging, blocking direct pushes,
-and disallowing bypass where the GitHub plan permits it. These settings matter
-because CI intentionally does not rerun on ordinary pushes to `main`.
+Protect `main` with a repository ruleset targeting `~DEFAULT_BRANCH` that blocks
+deletions and force pushes, requires pull requests, and requires the **PR
+checks** status check (with repository admin bypass if solo-maintained). Add a
+tag ruleset for `refs/tags/v*` and `refs/tags/fdroid-v*` blocking deletion and
+force-updates. Pin third-party GitHub Actions to full commit SHAs.
 
 ## Google and Play configuration
 
