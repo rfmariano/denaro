@@ -1,6 +1,7 @@
 package it.rfmariano.denaro.data.backup
 
 import it.rfmariano.denaro.data.finance.RecurrenceCalculator
+import it.rfmariano.denaro.data.local.DebtDirection
 import it.rfmariano.denaro.data.local.RecurrenceFrequency
 import it.rfmariano.denaro.data.local.TransactionType
 import org.junit.Assert.assertEquals
@@ -237,12 +238,54 @@ class DenaroBackupValidationTest {
         )
     }
 
+    @Test
+    fun acceptsAccountlessDebtAndValidatesItsRepaymentsAndCurrency() {
+        val valid = basePayload(
+            accounts = listOf(account(id = "a1", currency = "EUR", openingBalanceMinor = 0L)),
+            counterparties = listOf(counterparty(id = "p1")),
+            debts = listOf(
+                debt(
+                    id = "d1",
+                    counterpartyId = "p1",
+                    accountId = null,
+                    direction = DebtDirection.LENT,
+                    principalMinor = Long.MAX_VALUE,
+                    currency = "EUR",
+                ),
+            ),
+            debtRepayments = listOf(
+                debtRepayment(
+                    id = "r1",
+                    debtId = "d1",
+                    accountId = "a1",
+                    amountMinor = 5_000L,
+                ),
+            ),
+        )
+        val upgraded = validateAndUpgradeBackupPayload(valid, nowMillis)
+        assertEquals(null, upgraded.debts.single().accountId)
+
+        val invalidCurrency = valid.copy(
+            debts = listOf(valid.debts.single().copy(currency = "INVALID")),
+            debtRepayments = emptyList(),
+        )
+        assertInvalidBackup { validateAndUpgradeBackupPayload(invalidCurrency, nowMillis) }
+
+        val mismatchedRepayment = valid.copy(
+            accounts = listOf(account(id = "a1", currency = "USD")),
+        )
+        assertInvalidBackup { validateAndUpgradeBackupPayload(mismatchedRepayment, nowMillis) }
+    }
+
     private fun basePayload(
         schemaVersion: Int = PAYLOAD_VERSION,
         accounts: List<BackupAccount> = listOf(account(id = "a1")),
         recurringRules: List<BackupRecurringRule> = emptyList(),
         transactions: List<BackupTransaction> = emptyList(),
         balanceAdjustments: List<BackupBalanceAdjustment> = emptyList(),
+        counterparties: List<BackupCounterparty> = emptyList(),
+        debts: List<BackupDebt> = emptyList(),
+        debtRepayments: List<BackupDebtRepayment> = emptyList(),
     ) = BackupPayload(
         schemaVersion = schemaVersion,
         createdAt = 1_000L,
@@ -251,6 +294,9 @@ class DenaroBackupValidationTest {
         recurringRules = recurringRules,
         transactions = transactions,
         balanceAdjustments = balanceAdjustments,
+        counterparties = counterparties,
+        debts = debts,
+        debtRepayments = debtRepayments,
     )
 
     private fun account(
@@ -341,5 +387,53 @@ class DenaroBackupValidationTest {
         isActive = isActive,
         createdAt = 1_000L,
         updatedAt = 1_000L,
+    )
+
+    private fun counterparty(id: String) = BackupCounterparty(
+        id = id,
+        name = "Person $id",
+        note = null,
+        archivedAt = null,
+        createdAt = 1L,
+        updatedAt = 1L,
+    )
+
+    private fun debt(
+        id: String,
+        counterpartyId: String,
+        accountId: String?,
+        direction: DebtDirection,
+        principalMinor: Long,
+        currency: String = "EUR",
+    ) = BackupDebt(
+        id = id,
+        counterpartyId = counterpartyId,
+        accountId = accountId,
+        direction = direction.name,
+        principalMinor = principalMinor,
+        currency = currency,
+        openedAt = 1_000L,
+        localDate = "2026-08-10",
+        dueDate = null,
+        note = null,
+        createdAt = 1_000L,
+        updatedAt = 1_000L,
+    )
+
+    private fun debtRepayment(
+        id: String,
+        debtId: String,
+        accountId: String,
+        amountMinor: Long,
+    ) = BackupDebtRepayment(
+        id = id,
+        debtId = debtId,
+        accountId = accountId,
+        amountMinor = amountMinor,
+        occurredAt = 2_000L,
+        localDate = "2026-08-11",
+        note = null,
+        createdAt = 2_000L,
+        updatedAt = 2_000L,
     )
 }

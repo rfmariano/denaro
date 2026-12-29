@@ -343,6 +343,83 @@ class DatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun migration7To8PreservesDebtsAndRepaymentsAndAllowsNullAccountId() {
+        helper.createDatabase(TEST_DATABASE, 7).apply {
+            execSQL(
+                """
+                INSERT INTO accounts
+                    (id, name, description, opening_balance_minor, currency, archived_at,
+                     created_at, updated_at, fraction_digits, is_savings, savings_target_minor)
+                VALUES ('acc-1', 'Bank', NULL, 10000, 'EUR', NULL, 10, 10, 2, 0, NULL)
+                """.trimIndent(),
+            )
+            execSQL(
+                """
+                INSERT INTO counterparties (id, name, note, archived_at, created_at, updated_at)
+                VALUES ('party-1', 'Client', NULL, NULL, 11, 11)
+                """.trimIndent(),
+            )
+            execSQL(
+                """
+                INSERT INTO debts
+                    (id, counterparty_id, account_id, direction, principal_minor, currency,
+                     opened_at, local_date, due_date, note, created_at, updated_at)
+                VALUES ('debt-1', 'party-1', 'acc-1', 'LENT', 2000, 'EUR',
+                        12, '2026-08-01', NULL, 'Loan', 12, 12)
+                """.trimIndent(),
+            )
+            execSQL(
+                """
+                INSERT INTO debt_repayments
+                    (id, debt_id, account_id, amount_minor, occurred_at, local_date,
+                     note, created_at, updated_at)
+                VALUES ('rep-1', 'debt-1', 'acc-1', 500, 13, '2026-08-02', NULL, 13, 13)
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(TEST_DATABASE, 8, true, MIGRATION_7_8).use { db ->
+            db.query("SELECT id, account_id, principal_minor FROM debts WHERE id = 'debt-1'")
+                .use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("debt-1", cursor.getString(0))
+                    assertEquals("acc-1", cursor.getString(1))
+                    assertEquals(2000L, cursor.getLong(2))
+                }
+            db.query("SELECT id, debt_id, amount_minor FROM debt_repayments WHERE id = 'rep-1'")
+                .use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("rep-1", cursor.getString(0))
+                    assertEquals("debt-1", cursor.getString(1))
+                    assertEquals(500L, cursor.getLong(2))
+                }
+            db.execSQL(
+                """
+                INSERT INTO debts
+                    (id, counterparty_id, account_id, direction, principal_minor, currency,
+                     opened_at, local_date, due_date, note, created_at, updated_at)
+                VALUES ('credit-no-account', 'party-1', NULL, 'LENT', 5000, 'EUR',
+                        14, '2026-08-03', NULL, 'Freelance job', 14, 14)
+                """.trimIndent(),
+            )
+            db.query("SELECT account_id FROM debts WHERE id = 'credit-no-account'")
+                .use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertTrue(cursor.isNull(0))
+                }
+            db.query("SELECT balance_minor FROM account_balances WHERE account_id = 'acc-1'")
+                .use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(8500L, cursor.getLong(0))
+                }
+            db.query("PRAGMA foreign_key_check").use { cursor ->
+                assertEquals(0, cursor.count)
+            }
+        }
+    }
+
     private companion object {
         const val TEST_DATABASE = "migration-test"
     }

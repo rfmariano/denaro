@@ -20,6 +20,7 @@ UNION ALL
 SELECT account_id,
        CASE direction WHEN 'BORROWED' THEN principal_minor ELSE -principal_minor END
 FROM debts
+WHERE account_id IS NOT NULL
 UNION ALL
 SELECT debt_repayments.account_id,
        CASE debts.direction WHEN 'BORROWED' THEN -debt_repayments.amount_minor ELSE debt_repayments.amount_minor END

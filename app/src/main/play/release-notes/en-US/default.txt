@@ -1,5 +1,2 @@
-- New Quick Start screen to set up your first account, starter categories, or restore a backup.
-- Improved landscape layout with a side navigation rail, readable column widths, and scrollable dialogs.
-- Tighter security: app lock blocks database access until unlocked, stronger biometrics, and a recovery screen if keys fail.
-- Faster startup, search, and Activity scrolling.
-- Fixed rotation state, language switching, CSV exports, and backups.
+- Credits and debts can now be recorded without affecting an account balance—ideal for tracking money owed to you for work or invoices until you get paid.
+- You can toggle account balance impact when creating or editing a debt or credit, and choose any currency when no account is linked.

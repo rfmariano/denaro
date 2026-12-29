@@ -64,6 +64,7 @@
     <string name="delete_debt">Delete debt?</string>
     <string name="delete_credit">Delete credit?</string>
     <string name="delete_debt_message">The opening and every repayment will be removed from account balances.</string>
+    <string name="delete_debt_no_account_message">Every repayment will be removed from account balances.</string>
     <string name="debt_saved">Debt saved.</string>
     <string name="credit_saved">Credit saved.</string>
     <string name="debt_deleted">Debt deleted.</string>
@@ -80,6 +81,12 @@
     <string name="no_counterparties">No counterparties yet</string>
     <string name="received_into">Received into</string>
     <string name="paid_from">Paid from</string>
+    <string name="affect_account_debt">Add to account</string>
+    <string name="affect_account_debt_description">Add this amount to an account balance</string>
+    <string name="affect_account_credit">Subtract from account</string>
+    <string name="affect_account_credit_description">Deduct this amount from an account balance</string>
+    <string name="no_account_affected">No account affected</string>
+    <string name="no_repayment_accounts_for_currency">Create an active %1$s account to record a repayment.</string>
     <string name="opened_date">Opening date</string>
     <string name="due_date">Due date</string>
     <string name="clear_due_date">Remove due date</string>

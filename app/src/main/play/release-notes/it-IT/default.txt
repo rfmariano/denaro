@@ -1,5 +1,2 @@
-- Nuova schermata Avvio rapido per primo conto, categorie iniziali o ripristino backup.
-- Layout orizzontale migliorato con barra laterale, larghezza leggibile e dialoghi scorrevoli.
-- Maggiore sicurezza: blocco app prima di aprire il database, biometria più sicura e schermata di recupero chiavi.
-- Avvio, ricerca e scorrimento attività più rapidi.
-- Risolti stato alla rotazione, cambio lingua, esportazioni CSV e backup.
+- Ora puoi registrare crediti e debiti senza modificare il saldo di un conto: ideale per tenere traccia di lavori o importi che ti devono finché non vieni pagato.
+- Puoi attivare o disattivare l'impatto sul conto quando crei o modifichi un debito o credito e scegliere qualsiasi valuta quando non è collegato alcun conto.

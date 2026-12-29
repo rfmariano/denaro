@@ -791,6 +791,7 @@ private fun SessionDenaroApp(
                     route.debtId,
                     initialDirection = route.initialDirection,
                     prefill = route.prefill,
+                    includeAllCurrencies = preferences.showAllCurrencies,
                     onBack = onBackButton,
                     onFinished = { backStack.removeLastOrNull() },
                     onDeleted = {

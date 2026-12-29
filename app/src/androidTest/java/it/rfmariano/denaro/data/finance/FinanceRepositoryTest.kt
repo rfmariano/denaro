@@ -1164,6 +1164,119 @@ class FinanceRepositoryTest {
         }
     }
 
+    @Test
+    fun creditWithoutAccountDoesNotChangeBalanceUntilRepaid() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, DenaroDatabase::class.java).build()
+        try {
+            val repository = FinanceRepository(database, clock = { 10 })
+            val bankId = repository.createAccount(
+                AccountInput("Bank", null, 10_000, "EUR"),
+            )
+            val clientId = repository.createCounterparty(CounterpartyInput("Client", null))
+            val creditId = repository.createDebt(
+                DebtInput(
+                    counterpartyId = clientId,
+                    accountId = null,
+                    direction = DebtDirection.LENT,
+                    principalMinor = 5_000,
+                    openedAt = 1,
+                    dueDate = null,
+                    note = "Design job",
+                    currency = "EUR",
+                ),
+            )
+
+            assertEquals(10_000L, repository.observeAccount(bankId).first()?.balanceMinor)
+            val opened = repository.observeDebt(creditId).first()
+            assertNull(opened?.accountId)
+            assertNull(opened?.accountName)
+            assertEquals("EUR", opened?.currency)
+            assertEquals(2, opened?.fractionDigits)
+            assertEquals(5_000L, opened?.outstandingMinor)
+
+            repository.createDebtRepayment(
+                DebtRepaymentInput(creditId, bankId, 2_000, 2, "First milestone"),
+            )
+            assertEquals(12_000L, repository.observeAccount(bankId).first()?.balanceMinor)
+            assertEquals(3_000L, repository.observeDebt(creditId).first()?.outstandingMinor)
+
+            // Deleting the repayment account preserves the accountless credit itself.
+            repository.deleteAccount(bankId)
+            val afterAccountDelete = repository.observeDebt(creditId).first()
+            assertNotNull(afterAccountDelete)
+            assertEquals(5_000L, afterAccountDelete?.outstandingMinor)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun debtCanToggleAccountLinkAndSupportsCurrencyWithoutAccount() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, DenaroDatabase::class.java).build()
+        try {
+            val repository = FinanceRepository(database, clock = { 10 })
+            val bankId = repository.createAccount(AccountInput("Bank", null, 10_000, "EUR"))
+            val partyId = repository.createCounterparty(CounterpartyInput("Plumber", null))
+            val debtId = repository.createDebt(
+                DebtInput(
+                    counterpartyId = partyId,
+                    accountId = null,
+                    direction = DebtDirection.BORROWED,
+                    principalMinor = 4_000,
+                    openedAt = 1,
+                    dueDate = null,
+                    note = "Repair invoice",
+                    currency = "EUR",
+                ),
+            )
+            assertEquals(10_000L, repository.observeAccount(bankId).first()?.balanceMinor)
+
+            // Attaching to account adds principal to balance.
+            repository.updateDebt(
+                debtId,
+                DebtInput(partyId, bankId, DebtDirection.BORROWED, 4_000, 1, null, "Repair invoice"),
+            )
+            assertEquals(14_000L, repository.observeAccount(bankId).first()?.balanceMinor)
+
+            // Detaching restores balance.
+            repository.updateDebt(
+                debtId,
+                DebtInput(
+                    partyId,
+                    null,
+                    DebtDirection.BORROWED,
+                    4_000,
+                    1,
+                    null,
+                    "Repair invoice",
+                    currency = "EUR",
+                ),
+            )
+            assertEquals(10_000L, repository.observeAccount(bankId).first()?.balanceMinor)
+
+            // Accountless credit in a currency with no accounts uses natural fraction digits.
+            val jpyCreditId = repository.createDebt(
+                DebtInput(
+                    counterpartyId = partyId,
+                    accountId = null,
+                    direction = DebtDirection.LENT,
+                    principalMinor = 15_000,
+                    openedAt = 2,
+                    dueDate = null,
+                    note = null,
+                    currency = "JPY",
+                ),
+            )
+            val jpyCredit = repository.observeDebt(jpyCreditId).first()
+            assertEquals("JPY", jpyCredit?.currency)
+            assertEquals(0, jpyCredit?.fractionDigits)
+        } finally {
+            database.close()
+        }
+    }
+
     private fun accountInput(
         name: String,
         currency: String = "EUR",

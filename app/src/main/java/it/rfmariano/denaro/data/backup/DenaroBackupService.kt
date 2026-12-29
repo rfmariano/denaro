@@ -434,7 +434,7 @@ class DenaroBackupService(
 
 private const val ENVELOPE_VERSION = 1
 private const val LEGACY_PAYLOAD_VERSION = 1
-internal const val PAYLOAD_VERSION = 3
+internal const val PAYLOAD_VERSION = 4
 internal const val MAX_RECORDS = 50_000
 
 private class ZeroableByteArrayOutputStream : ByteArrayOutputStream() {
@@ -615,12 +615,13 @@ private fun validateRawStructure(payload: BackupPayload) {
     payload.counterparties.forEach { if (it.name.isBlank()) invalid("Invalid counterparty") }
     payload.debts.forEach {
         parseDebtDirection(it.direction)
-        if (it.counterpartyId !in counterpartyIds || it.accountId !in accountIds ||
+        if (it.counterpartyId !in counterpartyIds ||
+            (it.accountId != null && it.accountId !in accountIds) ||
             !CurrencyCatalog.isValid(it.currency)
         ) {
             invalid("Invalid debt")
         }
-        if (accountsById.getValue(it.accountId).currency != it.currency) {
+        if (it.accountId != null && accountsById.getValue(it.accountId).currency != it.currency) {
             invalid("Debt currency does not match its account")
         }
         validDate(it.localDate)
@@ -731,7 +732,8 @@ private fun validateUpgraded(payload: BackupPayload, nowMillis: Long) {
             toAcc.transferIn = Math.addExact(toAcc.transferIn, transfer.amountMinor)
         }
         payload.debts.forEach { debt ->
-            val acc = accumulators.getValue(debt.accountId)
+            val accountId = debt.accountId ?: return@forEach
+            val acc = accumulators.getValue(accountId)
             if (debt.direction == DebtDirection.BORROWED.name) {
                 acc.debtBorrowed = Math.addExact(acc.debtBorrowed, debt.principalMinor)
             } else {
@@ -1212,7 +1214,7 @@ internal data class BackupCounterparty(
 
 @Serializable
 internal data class BackupDebt(
-    val id: String, val counterpartyId: String, val accountId: String, val direction: String,
+    val id: String, val counterpartyId: String, val accountId: String? = null, val direction: String,
     val principalMinor: Long, val currency: String, val openedAt: Long, val localDate: String,
     val dueDate: String?, val note: String?, val createdAt: Long, val updatedAt: Long,
 ) {

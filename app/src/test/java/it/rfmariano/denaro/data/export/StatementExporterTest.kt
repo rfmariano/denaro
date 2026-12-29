@@ -564,6 +564,48 @@ class StatementExporterTest {
         assertEquals(listOf("110.00", "140.00", "220.00"), lines.map { it[3] })
     }
 
+    @Test
+    fun accountlessCreditOmitsOpeningRowAndIncludesRepaymentRow() {
+        val snapshot = StatementSnapshot(
+            accounts = listOf(account("checking", "Checking", opening = 100_00L)),
+            accountNames = mapOf("checking" to "Checking"),
+            categoryNames = emptyMap(),
+            counterpartyNames = mapOf("client" to "Client"),
+            transactions = emptyList(),
+            transfers = emptyList(),
+            balanceAdjustments = emptyList(),
+            debts = listOf(
+                debt(
+                    id = "c1",
+                    counterpartyId = "client",
+                    accountId = null,
+                    direction = DebtDirection.LENT,
+                    principal = 50_00L,
+                    openedAt = 10,
+                    localDate = "2025-01-05",
+                ),
+            ),
+            debtRepayments = listOf(
+                repayment("r1", "c1", "checking", 30_00L, 20, "2025-01-10"),
+            ),
+        )
+
+        val result = exporter.export(
+            snapshot = snapshot,
+            columns = DEFAULT_STATEMENT_COLUMNS,
+            fromDate = null,
+            toDate = null,
+            layout = StatementLayout.GROUPED,
+        )
+
+        val rows = csvLines(result.content)
+        assertEquals(2, rows.size)
+        assertEquals(
+            listOf("2025-01-10", "Repaid by Client", "", "30.00", "", "130.00"),
+            rows[1],
+        )
+    }
+
     private fun sampleSnapshot() = StatementSnapshot(
         accounts = listOf(account("checking", "Checking", opening = 1000_00L)),
         accountNames = mapOf("checking" to "Checking", "savings" to "savings"),
@@ -721,16 +763,17 @@ class StatementExporterTest {
     private fun debt(
         id: String,
         counterpartyId: String,
-        accountId: String,
+        accountId: String?,
         principal: Long,
         openedAt: Long,
-        localDate: String
+        localDate: String,
+        direction: DebtDirection = DebtDirection.BORROWED,
     ) =
         DebtEntity(
             id = id,
             counterpartyId = counterpartyId,
             accountId = accountId,
-            direction = DebtDirection.BORROWED,
+            direction = direction,
             principalMinor = principal,
             currency = "EUR",
             openedAt = openedAt,
